@@ -73,8 +73,8 @@ try {
  stage='Storage e interfaz';
  await go(member,'/gastos/'+own);
  const image=await sharp({create:{width:30,height:30,channels:3,background:'#DD0675'}}).png().toBuffer();
- await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:image});
- await member.page.locator('form').filter({has:member.page.getByRole('heading',{name:'Agregar comprobante privado'})}).getByLabel('Descripción',{exact:true}).fill('Original real');
+ await member.page.getByRole('button',{name:'Agregar comprobante',exact:true}).click();await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:image});
+ await member.page.getByRole('dialog',{name:'Agregar comprobante privado'}).getByLabel('Descripción',{exact:true}).fill('Original real');
  await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();
  await expect.poll(async()=>(await member.client.from('expense_files').select('id').eq('expense_id',own)).data?.length).toBe(1);
  const originalFile=(await member.client.from('expense_files').select('*').eq('expense_id',own)).data[0];
@@ -88,7 +88,7 @@ try {
  ok((await anon.rpc('register_expense_file',{actor:member.id,target:own,expected_revision:3,object_path:originalFile.path,caption_text:'Intento',size_bytes:10})).error?.code==='42501','RPC de archivos no accesible a anon');
  ok((await member.client.rpc('register_expense_file',{actor:member.id,target:own,expected_revision:3,object_path:originalFile.path,caption_text:'Intento',size_bytes:10})).error?.code==='42501','Colaborador no suplanta actor en infraestructura');
  await go(member,'/gastos/'+own);
- await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:image});
+ await member.page.getByRole('button',{name:'Agregar comprobante',exact:true}).click();await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:image});
  await member.page.getByLabel('Versión que reemplaza').selectOption(originalFile.id);
  await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();await member.page.locator('.swal2-confirm').click();
  await expect.poll(async()=>(await member.client.from('expense_files').select('id').eq('expense_id',own)).data?.length).toBe(2);
@@ -96,13 +96,13 @@ try {
  ok(versions.some(f=>f.id===originalFile.id&&!f.is_active)&&versions.some(f=>f.replaces_id===originalFile.id&&f.is_active),'Reemplazo preserva ambas versiones');
  ok((await member.context.request.get('http://localhost:3000/api/expense-file/'+originalFile.id)).status()===200,'Archivo anterior conservado por proxy autorizado');
  // Archivo de gasto ajeno para probar UUID/ruta conocida, sin confiar en ocultación UI.
- await go(admin,'/gastos/'+id);await admin.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'admin.png',mimeType:'image/png',buffer:image});await admin.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();
+ await go(admin,'/gastos/'+id);await admin.page.getByRole('button',{name:'Agregar comprobante',exact:true}).click();await admin.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'admin.png',mimeType:'image/png',buffer:image});await admin.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();
  await expect.poll(async()=>(await admin.client.from('expense_files').select('id').eq('expense_id',id)).data?.length).toBe(1);
  const foreign=(await admin.client.from('expense_files').select('*').eq('expense_id',id)).data[0];
  ok(!(await member.client.from('expense_files').select('*').eq('id',foreign.id)).data?.length,'Metadata ajena protegida');
  ok(!!(await member.client.storage.from('expense-receipts').download(foreign.path)).error,'Storage ajeno protegido');
  ok((await member.context.request.get('http://localhost:3000/api/expense-file/'+foreign.id)).status()===404,'API descarga ajena denegada');
- await go(member,'/gastos/'+own);await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('<html>no imagen</html>')});await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();await expect(member.page.getByRole('alert').filter({hasText:'imagen real'})).toBeVisible();ok(true,'Rechazo bytes falsos en servidor');
+ await go(member,'/gastos/'+own);await member.page.getByRole('button',{name:'Agregar comprobante',exact:true}).click();await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('<html>no imagen</html>')});await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();await expect(member.page.getByRole('alert').filter({hasText:'imagen real'})).toBeVisible();ok(true,'Rechazo bytes falsos en servidor');
  await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'large.png',mimeType:'image/png',buffer:Buffer.alloc(5*1024*1024+1)});await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();await expect(member.page.getByRole('alert').filter({hasText:'hasta 5 MiB'})).toBeVisible();ok(true,'Archivo mayor a 5 MiB rechazado por servidor');
  ok((await member.client.from('expense_files').select('id').eq('expense_id',own)).data.length===2,'Archivos inválidos no crean metadatos');
  stage='responsive';
@@ -110,6 +110,22 @@ try {
   await admin.page.setViewportSize({width,height:900});await member.page.setViewportSize({width,height:900});
   for(const [who,path,label] of [[admin,'/gastos?q='+prefix,'Admin listado'],[member,'/gastos/'+own,'Colaborador detalle'],[member,'/gastos/nuevo','Colaborador alta'],[admin,'/gastos/'+historical,'Admin USD'],[admin,'/categorias-gastos?q='+prefix,'Categorías']]){
    await go(who,path);await expect(who.page.getByRole('heading',{level:1})).toBeVisible();
+   if (label==='Admin listado'||label==='Categorías') {
+    const row=who.page.locator('.catalog-table tbody tr').first();
+    const toggle=row.getByRole('button',{name:/^Detalles de /});
+    if (width<1024) {
+     await expect(toggle).toHaveAttribute('aria-expanded','false');
+     await toggle.click();
+     await expect(toggle).toHaveAttribute('aria-expanded','true');
+    } else await expect(toggle).toBeHidden();
+    if (label==='Categorías') {
+     await row.getByRole('button',{name:/^Editar /}).click();
+     const dialog=who.page.getByRole('dialog',{name:'Editar categoría'});
+     await expect(dialog.getByLabel('Nombre')).toHaveValue(prefix);
+     await who.page.keyboard.press('Escape');
+     await expect(dialog).toBeHidden();
+    } else await expect(row.getByRole('link',{name:'Ver detalle'})).toBeVisible();
+   }
    ok(await who.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+' sin overflow '+label);
    const small=await who.page.locator('button,input:not([type="checkbox"]),select,textarea,a.button').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0).filter(n=>{const r=n.getBoundingClientRect();return r.width<43||r.height<43;}).length);
    ok(small===0,width+' controles táctiles '+label);

@@ -42,6 +42,7 @@ try{
   if(segment==='all'&&role==='admin')for(const width of [320,375,768,1024,1440]){
    const target=randomUUID();assert.equal((await member.client.rpc('work_operate',{request_id:randomUUID(),operation:'start',target,expected_revision:null,payload:{order_id:order,activity:'Auditoría intervención UI'}})).error,null);
    await p.setViewportSize({width,height:900});await p.goto(`${base}/tiempo?order=${order}`);await p.waitForLoadState('networkidle');await expect(p.getByRole('heading',{name:'Sesiones abiertas del equipo'})).toBeVisible();
+   if(width<1024) await p.locator('tbody tr').filter({hasText:'Auditoría intervención UI'}).filter({hasText:'Trabajando'}).getByRole('button',{name:/^Detalles de /}).click();
    for(const action of ['Pausar','Finalizar']){await p.getByRole('button',{name:action,exact:true}).click();await p.locator('.swal2-textarea').fill('Auditoría 4C intervención explícita');await p.locator('.swal2-confirm').click();await expect.poll(async()=> (await member.client.from('work_sessions').select('status').eq('id',target).single()).data?.status).toBe(action==='Pausar'?'paused':'finished');check(true,'Admin '+width+' '+action+' ajena con motivo');}
    check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Admin '+width+' intervención sin overflow');
   }

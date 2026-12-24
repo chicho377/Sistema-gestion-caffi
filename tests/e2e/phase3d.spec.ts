@@ -57,6 +57,13 @@ for (const role of ["admin", "member"]) {
         await expect(page.getByText(/Se utiliza automáticamente la última tasa válida guardada/)).toBeVisible();
         await expect(page.getByText(/Fecha real: 2026-09-29/)).toBeVisible();
         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+        await page.getByRole("button",{name:"Editar notas"}).click();
+        await expect(page.getByRole("dialog").getByRole("textbox",{name:"Descripción",exact:true})).toHaveValue("Fallback visual simulado");
+        await page.keyboard.press("Escape");
+        await page.getByRole("button",{name:"Agregar comprobante",exact:true}).click();
+        await expect(page.getByRole("dialog").getByLabel("Imagen",{exact:true})).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("button",{name:"Cambiar categoría"})).toHaveCount(role==="admin"?1:0);
         if(role==="admin") {
           await page.getByRole("button",{name:"Anular gasto",exact:true}).click();
           await page.locator(".swal2-confirm").click();

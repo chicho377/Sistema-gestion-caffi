@@ -431,6 +431,20 @@ try {
       "/productos/" + productId,
     ]) {
       await go(member, path);
+      if (["/clientes", "/categorias", "/materiales", "/productos"].includes(path)) {
+        const first = member.page.locator(".catalog-table tbody tr").first();
+        const toggle = first.getByRole("button", { name: /^Detalles de / });
+        const edit = first.getByRole("link", { name: "Ver / editar" });
+        if (width < 1024) {
+          await expect(toggle).toHaveAttribute("aria-expanded", "false");
+          await expect(edit).toBeHidden();
+          await toggle.click();
+          await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        } else {
+          await expect(toggle).toBeHidden();
+        }
+        await expect(edit).toBeVisible();
+      }
       ok(
         await member.page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

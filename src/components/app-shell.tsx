@@ -13,6 +13,7 @@ import {
   LogOut,
   Timer,
 } from "lucide-react";
+import { OptionPicker } from "./option-picker";
 import { WorkspaceNav } from "./workspace-nav";
 import { WorkIndicator, WorkProvider } from "./work-timer";
 import { Brand } from "./brand";
@@ -68,6 +69,7 @@ export function AppShell({
   const nav = <WorkspaceNav admin={role==="admin"} path={path} close={() => setOpen(false)}/>;
   return (
     <div className="app-frame">
+      <OptionPicker/>
       <aside className="desktop-sidebar">
         <Brand />
         {nav}

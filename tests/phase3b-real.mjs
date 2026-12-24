@@ -41,6 +41,19 @@ async function quote(amount='10',day) {
 }
 async function race(label,operations){const r=await Promise.all(operations.map(f=>f()));ok(r.filter(r=>!r.error).length===1&&r.filter(r=>r.error?.code==='PT409'&&r.status===409).length===1,label+' → un éxito y un HTTP 409');}
 const summary=async id=>(await admin.client.from('order_payment_summary').select('*').eq('order_id',id).single()).data;
+const paymentForm=async page=>page.getByRole('button',{name:'Registrar un pago',exact:true}).click();
+const editState=async page=>{
+ await page.getByRole('button',{name:'Editar pedido',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'Estado',exact:true}).click();
+};
+const receipt=async (page,amount)=>{
+ await page.getByRole('button',{name:/Pagos registrados/}).click();
+ const row=page.locator('.catalog-table tbody tr').filter({hasText:amount}).first();
+ const toggle=row.getByRole('button',{name:/^Pago de /});
+ await expect(row).toBeVisible();
+ if(await toggle.isVisible())await toggle.click();
+ return row;
+};
 const modal=async who=>who.page.locator('.swal2-confirm').click();
 const accessMatrix=[], assignedNumbers=[];
 // Operaciones negativas limitadas a un UUID inexistente: no borran ni alteran filas aun si falla un grant.
@@ -103,21 +116,21 @@ try {
  for(const op of ['confirm_order','register_payment','void_payment','transition_order','amend_order','correct_order_dates'])ok((await privileged.rpc(op,{target:randomUUID(),expected_revision:1,payload:{}})).error?.code==='42501','Service role sin identidad comercial '+op);
  ok((await member.client.schema('private').rpc('confirm_order',{})).error?.code==='PGRST106','Private fuera de Data API');
  stage='UI real';await go(member,'/pedidos/'+orderId);
- await expect(member.page.getByRole('heading',{name:'Importes del pedido'})).toBeVisible();
- await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');await member.page.getByText('Más datos del pago').click();await member.page.getByLabel('Tipo de pago (opcional)',{exact:true}).fill('Adelanto de verificación');await member.page.getByRole('button',{name:'Registrar pago',exact:true}).click();await modal(member);
+ await expect(member.page.getByText('Cobros',{exact:true})).toBeVisible();
+ await paymentForm(member.page);await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');await member.page.getByText('Más datos del pago').click();await member.page.getByLabel('Tipo de pago (opcional)',{exact:true}).fill('Adelanto de verificación');await member.page.getByRole('button',{name:'Registrar pago',exact:true}).click();await modal(member);
  await expect.poll(async()=>cents((await summary(orderId)).paid)).toBe(13n);
  ok((await member.client.from('payments_read').select('payment_type').eq('order_id',orderId).single()).data.payment_type==='Adelanto de verificación','Tipo de pago UI/API persistido');
  await go(member,'/pedidos/'+orderId);await expect(member.page.getByRole('button',{name:'Anular pago',exact:true})).toHaveCount(0);
  for(const name of ['Empezar producción','Marcar como listo','Marcar como entregado']){await member.page.getByRole('button',{name,exact:true}).click();await modal(member);await expect.poll(async()=> (await header(orderId)).production_status).toBe({'Empezar producción':'in_production','Marcar como listo':'ready','Marcar como entregado':'delivered'}[name]);await go(member,'/pedidos/'+orderId);}
  ok(!!(await header(orderId)).delivered_at&&cents((await summary(orderId)).balance)===87n,'UI real: producción, listo y entrega con saldo pendiente');
- await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.87');await member.page.getByRole('button',{name:'Registrar pago',exact:true}).click();await modal(member);await expect.poll(async()=> (await summary(orderId)).financial_status).toBe('paid');
+ await paymentForm(member.page);await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.87');await member.page.getByRole('button',{name:'Registrar pago',exact:true}).click();await modal(member);await expect.poll(async()=> (await summary(orderId)).financial_status).toBe('paid');
  ok(true,'UI real: cobro después de Entregado');
  let pay=(await admin.client.from('payments_read').select('*').eq('order_id',orderId).order('created_at')).data;
  ok(!!(await call(member,'void_payment',orderId,{payment_id:pay[0].id,reason:'No permitido'})).error,'Colaborador no anula por API');
  ok(!!(await call(admin,'transition_order',orderId,{state:'cancelled',reason:'Directo prohibido'})).error,'Entregado no cancela directamente');
- await go(admin,'/pedidos/'+orderId);await admin.page.getByText(/Pagos registrados \(/).click();await admin.page.locator('tr').filter({has:admin.page.getByText('₡0,13',{exact:true})}).getByRole('button',{name:'Anular pago',exact:true}).click();await admin.page.getByLabel('Motivo obligatorio',{exact:true}).fill('Anulación de verificación');await modal(admin);await expect.poll(async()=>cents((await summary(orderId)).balance)).toBe(13n);
+ await go(admin,'/pedidos/'+orderId);await (await receipt(admin.page,'₡0,13')).getByRole('button',{name:'Anular pago',exact:true}).click();await admin.page.getByLabel('Motivo obligatorio',{exact:true}).fill('Anulación de verificación');await modal(admin);await expect.poll(async()=>cents((await summary(orderId)).balance)).toBe(13n);
  ok(true,'UI Admin anula y recalcula saldo');
- await go(admin,'/pedidos/'+orderId);await admin.page.getByText('Administrar pedido').click();await admin.page.getByRole('button',{name:'Volver a Listo',exact:true}).click();await admin.page.getByLabel('Motivo obligatorio',{exact:true}).fill('Reapertura de verificación');await modal(admin);await expect.poll(async()=>(await header(orderId)).production_status).toBe('ready');ok((await header(orderId)).delivered_at===null,'UI reapertura limpia entrega vigente');
+ await go(admin,'/pedidos/'+orderId);await editState(admin.page);await admin.page.getByRole('button',{name:'Volver a Listo',exact:true}).click();await admin.page.getByLabel('Motivo obligatorio',{exact:true}).fill('Reapertura de verificación');await modal(admin);await expect.poll(async()=>(await header(orderId)).production_status).toBe('ready');ok((await header(orderId)).delivered_at===null,'UI reapertura limpia entrega vigente');
  await pass(member,'transition_order',orderId,{state:'delivered'});ok(!!(await header(orderId)).delivered_at,'Reentrega registra nueva fecha');
  await pass(admin,'transition_order',orderId,{state:'ready',reason:'Reapertura para prueba'});
  stage='responsive';
@@ -126,32 +139,37 @@ try {
   ok(await who.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Sin scroll horizontal '+(who===admin?'Admin':'Colaborador')+' '+width);
   await who.page.getByText(/Pagos registrados \(/).click();
   if(width<768)ok(await who.page.locator('.catalog-table tbody tr').first().evaluate(e=>getComputedStyle(e).display)!=='table-row','Pagos en tarjetas móvil '+width);
-  await who.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');await who.page.getByRole('button',{name:'Registrar pago',exact:true}).click();
-  await expect(who.page.getByRole('dialog')).toBeVisible();
+  await who.page.keyboard.press('Escape');await paymentForm(who.page);await who.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');await who.page.getByRole('button',{name:'Registrar pago',exact:true}).click();
+  await expect(who.page.locator('.swal2-popup')).toBeVisible();
   ok(await who.page.locator('.swal2-popup').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),'Modal pago dentro de viewport '+width);
   // SweetAlert anima la escala inicial; medir el área final, no un fotograma intermedio.
   await expect.poll(()=>who.page.locator('.swal2-actions button').evaluateAll(elements=>elements.filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().height>=44))).toBe(true);
   ok(true,'Controles táctiles visibles modal '+width);
   await who.page.locator('.swal2-cancel').click();
+  await expect(who.page.locator('.swal2-container')).toHaveCount(0);
+  await who.page.keyboard.press('Escape');
+  await who.page.locator('.swal2-confirm').click();
+  await expect(who.page.locator('.action-sheet')).toHaveCount(0);
   if(who===admin){
-   await who.page.getByRole('button',{name:'Anular pago',exact:true}).first().click();await modal(who);await expect(who.page.locator('.swal2-validation-message')).toBeVisible();
+   await (await receipt(who.page,'₡0,87')).getByRole('button',{name:'Anular pago',exact:true}).click();await modal(who);await expect(who.page.locator('.swal2-validation-message')).toBeVisible();
    // El hover de SweetAlert oscurece el rojo mediante color-mix; comprobar el token de peligro.
    await expect.poll(()=>who.page.locator('.swal2-confirm').evaluate(e=>getComputedStyle(e).getPropertyValue('--swal2-confirm-button-background-color').trim().toLowerCase())).toBe('#d92d47');
    ok(true,'Anulación roja y motivo exigido '+width);
    await who.page.locator('.swal2-cancel').click();
-   await who.page.getByText('Administrar pedido').click();await who.page.getByRole('button',{name:'Cancelar pedido',exact:true}).click();await expect(who.page.getByLabel('Motivo obligatorio',{exact:true})).toBeVisible();await who.page.locator('.swal2-cancel').click();
+   await expect(who.page.locator('.swal2-container')).toHaveCount(0);await who.page.keyboard.press('Escape');await editState(who.page);await who.page.getByRole('button',{name:'Cancelar pedido',exact:true}).click();await expect(who.page.getByLabel('Motivo obligatorio',{exact:true})).toBeVisible();await who.page.locator('.swal2-cancel').click();
   }
   await expect(who.page.locator('.swal2-container')).toHaveCount(0);
+  if(who===admin)await who.page.keyboard.press('Escape');
   await who.page.emulateMedia({reducedMotion:'reduce'});
   ok(await who.page.locator('.button.primary').first().evaluate(e=>parseFloat(getComputedStyle(e).transitionDuration)<=0.001),'Reduced motion '+width);
   const heading=who.page.locator('h1');const original=await heading.textContent();await heading.evaluate(e=>{e.textContent='PED-2026-9223372036854775807';});
   ok(await who.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Estrés visual PED largo (DOM simulado) '+width);await heading.evaluate((e,text)=>{e.textContent=text;},original);
   await who.page.screenshot({path:`test-results/phase3b-real-${who===admin?'admin':'member'}-${width}.png`,fullPage:true});
  }
- stage='conflicto y red UI';await go(member,'/pedidos/'+orderId);await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');
+ stage='conflicto y red UI';await go(member,'/pedidos/'+orderId);await paymentForm(member.page);await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');
  await pass(admin,'amend_order',orderId,{...await payload(orderId),notes:prefix+' segunda sesión'});
  await member.page.getByRole('button',{name:'Registrar pago',exact:true}).click();await modal(member);await expect(member.page.getByRole('alert').filter({hasText:'pedido cambió'})).toBeVisible();await expect(member.page.getByRole('alert').filter({hasText:'pedido cambió'})).toBeFocused();await expect(member.page.getByLabel('Monto CRC',{exact:true})).toHaveValue('0.13');ok(true,'409 UI enfoca error y conserva importe del formulario obsoleto');
- await go(member,'/pedidos/'+orderId);await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');
+ await go(member,'/pedidos/'+orderId);await paymentForm(member.page);await member.page.getByLabel('Monto CRC',{exact:true}).fill('0.13');
  const fault=async route=>route.request().method()==='POST'?route.abort('failed'):route.continue();await member.page.route('**/pedidos/'+orderId,fault);
  await member.page.getByRole('button',{name:'Registrar pago',exact:true}).click();await modal(member);await expect(member.page.getByRole('alert').filter({hasText:'No se pudo conectar'})).toBeVisible();await member.page.unroute('**/pedidos/'+orderId,fault);ok(true,'Fallo de red inducido: formulario conservado');
  stage='inactivo';await admin.client.from('profiles').update({status:'inactive'}).eq('id',member.id);inactive=true;

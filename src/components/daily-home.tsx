@@ -1,3 +1,4 @@
+import { FoldCard } from "./fold-card";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, PackageCheck, Plus, Receipt, Timer, UserRoundPlus, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -60,8 +61,8 @@ export async function DailyHome({forbidden}:{forbidden:boolean}) {
       {shortcuts.map(([href,Icon,title])=><Link key={href} href={href}><Icon size={19} aria-hidden/>{title}</Link>)}
     </nav>
     <div className="today-work">
-      <section className="agenda panel">
-        <div className="agenda-head"><h2>Por entregar</h2><Link href="/pedidos?state=open">Ver todos <ArrowRight size={16}/></Link></div>
+      <FoldCard expanded className="agenda" title="Por entregar">
+
         {upcoming.error ? <p role="alert">No se pudo cargar la agenda. <Link className="underline" href="/pedidos">Abrir pedidos</Link></p>
           : rows.length ? <DailyOrders rows={rows}/>
           : <div className="agenda-empty">
@@ -69,9 +70,9 @@ export async function DailyHome({forbidden}:{forbidden:boolean}) {
               <p>Aquí verás tus pedidos y cotizaciones por fecha de entrega.</p>
               <Link href="/pedidos" className="text-link">Consultar historial de pedidos</Link>
             </div>}
-      </section>
-      <section className="daily-states panel">
-        <h2>Estado de pedidos</h2>
+      {rows.length > 0 && <div className="agenda-head"><Link href="/pedidos?state=open">Ver todos <ArrowRight size={16}/></Link></div>}
+      </FoldCard>
+      <FoldCard expanded className="daily-states" title="Estado de pedidos">
         {([["late","Atrasados",late],["in_production","En producción",working],["ready","Listos para entregar",ready]] as const).map(([key,title,result])=>
           <Link key={key} href={"/pedidos?state="+key}>
             <span className="count-tile" data-state={result.count ? key : undefined}>
@@ -80,7 +81,7 @@ export async function DailyHome({forbidden}:{forbidden:boolean}) {
             {title}<ChevronRight size={17}/>
           </Link>)}
         <Link href="/envios"><span className="count-tile"><PackageCheck size={19}/></span>Envíos y retiros<ChevronRight size={17}/></Link>
-      </section>
+      </FoldCard>
     </div>
   </div>;
 }

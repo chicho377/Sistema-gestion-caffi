@@ -71,7 +71,13 @@ test("Filtrar al teclear, combinar estado y limpiar sin perder foco",async({page
   await expect(rows).toHaveCount(1);
   await page.getByRole("combobox",{name:"Estado"}).selectOption("all");
   await expect(rows).toHaveCount(3);
+  const client=page.getByRole("button",{name:"Detalles de Lucía"});
+  await expect(client).toHaveAttribute("aria-expanded","false");
+  await client.click();
+  await expect(rows.filter({hasText:"Lucía"}).getByRole("link",{name:"Nuevo pedido"})).toBeVisible();
   await layout(page,"clientes");
+  await client.click();
+  await expect(client).toHaveAttribute("aria-expanded","false");
 });
 
 test("Reporte y resumen: período, rango completo y exportaciones",async({page})=>{
@@ -124,4 +130,29 @@ test("Búsqueda en inventario, ingresos, gastos y sus categorías",async({page})
     }
     await layout(page,path);
   }
+});
+
+test.describe("Selección táctil",()=>{
+  test.use({hasTouch:true,isMobile:true});
+  test("Al tocar un estado se actualiza el listado sin botón intermedio",async({page})=>{
+    await login(page,375,"member");
+    await page.goto("/pedidos");
+    const field=page.getByRole("combobox",{name:"Estado"});
+    await field.tap();
+    const sheet=page.getByRole("dialog",{name:"Estado"});
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("option",{name:"Listo",exact:true}).tap();
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(url=>url.searchParams.get("state")==="ready");
+    await expect(field).toHaveValue("ready");
+    await field.tap();
+    await page.getByRole("button",{name:"Cerrar opciones"}).tap();
+    await expect(field).toHaveValue("ready");
+    await field.focus();
+    await field.press("Enter");
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(field).toBeFocused();
+  });
 });

@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ArrowRight, Undo2, Ban, Wallet, Settings2 } from "lucide-react";
+import { Check, ArrowRight, Undo2, Ban, Wallet, ReceiptText } from "lucide-react";
 import Swal from "sweetalert2";
 import { toast } from "sonner";
+import { ActionDialog } from "@/components/action-dialog";
+import { CancelQuoteButton } from "@/components/quote-form";
+import { CollapsibleRow } from "@/components/collapsible-row";
 import { operateOrder, type OrderOperation } from "@/features/orders/actions";
 import { money, cents, decimal, orderStates, type Quote, type Payment, type PaymentSummary, type OrderEvent } from "@/features/orders/domain";
 
@@ -44,36 +47,12 @@ function depositPreview(total: string, percentage: string) {
   return money(decimal((cents(total) * percent + 5000n) / 10000n));
 }
 
-export function OrderOperations({ order, summary, payments, admin, defaultDeposit, hasItems, children }: OrderProps) {
+function useOrderActions(order: Quote) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
-  const [special, setSpecial] = useState("");
-  const [amount, setAmount] = useState("");
-  const paymentRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const showPayment = () => {
-      if (location.hash !== "#pago" || !paymentRef.current) return;
-      paymentRef.current.open = true;
-      paymentRef.current.scrollIntoView({ block: "start" });
-    };
-    showPayment();
-    window.addEventListener("hashchange", showPayment);
-    return () => window.removeEventListener("hashchange", showPayment);
-  }, [order.id, order.revision]);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
-
-  const state = order.production_status;
-  const next = state === "confirmed" ? "in_production" : state === "in_production" ? "ready" : state === "ready" ? "delivered" : null;
-  const previous = state === "in_production" ? "confirmed" : state === "ready" ? "in_production" : state === "delivered" ? "ready" : null;
-  const cancelled = state === "cancelled";
-  const zero = cents(order.total) === 0n;
-  const remaining = cents(summary.balance);
-  const due = cents(summary.operational_deposit_required ?? "0") - cents(summary.paid);
-  const depositPending = state === "confirmed" && !summary.deposit_covered;
-  const estimate = state === "quote" ? depositPreview(order.total, special || defaultDeposit) : null;
-  const readyForPayment = !cancelled && remaining > 0n;
 
   function run(operation: OrderOperation, payload: Record<string, unknown>, success: string) {
     setError("");
@@ -90,7 +69,7 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
   }
 
   async function critical(title: string, text: string, reason = false, destructive = false) {
-    if (document.querySelector('.quote-form[data-unsaved="true"]')) {
+    if (document.querySelector('.quote-editor[data-unsaved="true"]')) {
       setError("Hay cambios sin guardar en el pedido. Guárdalos antes de continuar.");
       return { isConfirmed: false, value: undefined };
     }
@@ -103,6 +82,52 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
       showCancelButton: true, confirmButtonText: destructive ? title : "Confirmar", cancelButtonText: "Volver",
       confirmButtonColor: destructive ? "#D92D47" : "#A70459",
     });
+  }
+
+  const warning = error && <p ref={errorRef} tabIndex={-1} role="alert" className="message error">{error}</p>;
+  return {pending, setError, warning, run, critical};
+}
+
+function clearPaymentFragment() {
+  if (location.hash === "#pago") history.replaceState(history.state, "", location.pathname + location.search);
+}
+
+export function OrderOperations({ order, summary, payments, admin, defaultDeposit, hasItems, children }: OrderProps) {
+  const {pending, warning, setError, run, critical} = useOrderActions(order);
+  const [special, setSpecial] = useState("");
+  const [amount, setAmount] = useState("");
+  const [panel, setPanel] = useState<"pay" | "payments" | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const state = order.production_status;
+  const next = state === "confirmed" ? "in_production" : state === "in_production" ? "ready" : state === "ready" ? "delivered" : null;
+  const cancelled = state === "cancelled";
+  const zero = cents(order.total) === 0n;
+  const remaining = cents(summary.balance);
+  const due = cents(summary.operational_deposit_required ?? "0") - cents(summary.paid);
+  const depositPending = state === "confirmed" && !summary.deposit_covered;
+  const estimate = state === "quote" ? depositPreview(order.total, special || defaultDeposit) : null;
+  const readyForPayment = !!order.confirmed_at && !cancelled && remaining > 0n;
+
+  useEffect(() => {
+    if (!readyForPayment) return;
+    const showPayment = () => { if (location.hash === "#pago") setPanel("pay"); };
+    const frame = requestAnimationFrame(showPayment);
+    window.addEventListener("hashchange", showPayment);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", showPayment);
+    };
+  }, [readyForPayment]);
+
+  function choosePanel(nextPanel: typeof panel) {
+    if (pending) return;
+    if (!nextPanel) {
+      clearPaymentFragment();
+      setDirty(false);
+      setAmount("");
+    }
+    setError("");
+    setPanel(nextPanel);
   }
 
   async function confirmOrder(event: React.FormEvent<HTMLFormElement>) {
@@ -140,29 +165,22 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
     const method = String(data.get("payment_method"));
     const result = await critical("Registrar pago", money(amount) + " · " + methods[method] +
       ". El saldo quedará en " + money(decimal(remaining - cents(amount))) + ". Para corregir un pago hay que anularlo.");
-    if (result.isConfirmed) run("register_payment", {
+    if (!result.isConfirmed) return;
+    clearPaymentFragment();
+    run("register_payment", {
       amount, payment_method: method, payment_type: data.get("payment_type"),
       reference: data.get("reference"), notes: data.get("notes"), ...effective(data, "payment_date"),
     }, "Pago registrado");
-  }
-
-  async function correctDates(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const result = await critical("Corregir fechas", "Se conservarán las fechas originales y el motivo del cambio.");
-    if (result.isConfirmed) run("correct_order_dates", {
-      ...effective(data, "confirmed_at"), ...effective(data, "delivered_at"), reason: String(data.get("reason")),
-    }, "Fechas corregidas");
   }
 
   if (cancelled && !order.confirmed_at) return null;
 
   return (
     <div className={"quote-form " + styles.operations} aria-busy={pending}>
-      {error && <p ref={errorRef} tabIndex={-1} role="alert" className="message error">{error}</p>}
+      {!panel && warning}
       {state === "quote" && (
-        <section className={"panel " + styles.card}>
-          <div className={styles.bar}><h2>Total cotizado</h2><strong>{money(order.total)}</strong></div>
+        <details open className={"panel " + styles.card}>
+          <summary><span className={styles.bar}>Total cotizado<strong>{money(order.total)}</strong></span></summary>
           {hasItems ? (
             <form onSubmit={confirmOrder}>
               <fieldset className={styles.fields} disabled={pending}>
@@ -186,19 +204,20 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
 
               </fieldset>
             </form>
-          ) : <p className={styles.hint}>Agrega al menos una pieza y guarda la cotización para poder confirmar.</p>}
-        </section>
+          ) : <p className={styles.hint}>Toca el lápiz junto al nombre para agregar una pieza y guarda la cotización antes de confirmar.</p>}
+        </details>
       )}
 
       {order.confirmed_at && (
         <>
           <div className={children ? styles.duo : undefined}>
             {children}
-            <section className={"panel " + styles.card}>
-              <div className={styles.bar}>
-                <h2>Cobros</h2>
-                <span className={styles.status}>{financialStates[summary.financial_status]}</span>
-              </div>
+            <details open className={"panel " + styles.card}>
+              <summary>
+                <span className={styles.bar}>Cobros
+                  <span className={styles.status}>{financialStates[summary.financial_status]}</span>
+                </span>
+              </summary>
               <dl className={styles.amounts}>
                 <div><dt>Total</dt><dd>{money(summary.total)}</dd></div>
                 <div><dt>Pagado</dt><dd>{money(summary.paid)}</dd></div>
@@ -213,29 +232,22 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
                   Faltan <strong>{money(decimal(due))}</strong> de adelanto para empezar la producción.
                 </p>
               )}
-              {next && (!depositPending || admin) && (
-                <button className={"button " + (depositPending ? "secondary" : "primary")} disabled={pending} onClick={advance}>
-                  <ArrowRight size={18}/>{depositPending ? "Autorizar inicio sin cubrir adelanto" : changes[next]}
+              {next && !depositPending && (
+                <button className="button primary" disabled={pending} onClick={advance}>
+                  <ArrowRight size={18}/>{changes[next]}
                 </button>
               )}
               {state === "delivered" && readyForPayment &&
                 <p className={styles.hint}>Puedes cobrar el saldo sin reabrir el pedido.</p>}
-              <details>
-                <summary>Fechas y adelanto original</summary>
-                <p className={styles.hint}>Confirmado el {date(order.confirmed_at)}</p>
-                {order.delivered_at && <p className={styles.hint}>Entregado el {date(order.delivered_at)}</p>}
-                <p className={styles.hint}>
-                  Adelanto original ({order.deposit_percentage_applied} %) · {money(summary.deposit_required_amount ?? "0")}
-                </p>
-              </details>
-            </section>
-          </div>
-
-          {readyForPayment && (
-            <details ref={paymentRef} id="pago" open={depositPending} className={styles.collect}>
-              <summary><Wallet size={19}/>Registrar un pago</summary>
-              <form onSubmit={registerPayment}>
+              {readyForPayment && (
+                <ActionDialog title="Registrar un pago" id="pago" disabled={pending}
+                  className={depositPending ? "button primary" : "button secondary"}
+                  trigger={<><Wallet size={18}/>Registrar un pago</>}
+                  open={panel === "pay"} onOpenChange={open => choosePanel(open ? "pay" : null)}>
+              <form onSubmit={registerPayment} aria-busy={pending} data-unsaved={dirty || !!amount}
+                onChange={() => setDirty(true)}>
                 <fieldset className={styles.fields} disabled={pending}>
+                  <p className={styles.hint}>{order.order_name || order.order_number} · {order.client_snapshot.name}</p>
                   <div className={styles.shortcuts}>
                     {due > 0n && due !== remaining && (
                       <button type="button" onClick={() => setAmount(decimal(due))}>
@@ -262,80 +274,154 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
                       {admin && <label>Fecha histórica (hora Costa Rica)<input name="payment_date" type="datetime-local"/></label>}
                     </div>
                   </details>
+                  {panel === "pay" && warning}
                   <button className="button primary"><Check size={18}/>Registrar pago</button>
                 </fieldset>
               </form>
-            </details>
-          )}
-
-          {payments.length > 0 && (
-            <details className={styles.fold}>
-              <summary><Wallet size={18}/>Pagos registrados ({payments.length})</summary>
-              <div className="catalog-table-wrap">
+                </ActionDialog>
+              )}
+              {admin && depositPending && (
+                <button className={styles.textAction} disabled={pending} onClick={advance}>
+                  Autorizar inicio sin cubrir adelanto
+                </button>
+              )}
+              {payments.length > 0 && (
+                <ActionDialog title="Pagos registrados" wide disabled={pending}
+                  className={styles.textAction} label={`Pagos registrados (${payments.length})`}
+                  trigger={<><ReceiptText size={17}/>Pagos registrados ({payments.length})</>}
+                  open={panel === "payments"} onOpenChange={open => choosePanel(open ? "payments" : null)}>
+              {panel === "payments" && warning}
+              <div className="catalog-table-wrap" aria-busy={pending}>
                 <table className={"catalog-table " + styles.payments}>
                   <thead>
                     <tr><th>Fecha</th><th>Monto</th><th>Datos del pago</th><th>Estado</th>{admin && <th>Acción</th>}</tr>
                   </thead>
                   <tbody>{payments.map(p => (
-                    <tr key={p.id}>
-                      <td data-label="Fecha">{date(p.payment_date)}</td>
-                      <td data-label="Monto">{money(p.amount)}</td>
+                    <CollapsibleRow key={p.id} title={money(p.amount)} label={`Pago de ${money(p.amount)} del ${date(p.payment_date)}`}
+                      subtitle={date(p.payment_date)} badge={p.status === "valid" ? "Válido" : "Anulado"}>
+                      <td data-label="Fecha" data-summary>{date(p.payment_date)}</td>
+                      <td data-label="Monto" data-summary>{money(p.amount)}</td>
                       <td data-label="Datos del pago">
                         {p.payment_type && <small>{p.payment_type}</small>}{methods[p.payment_method]}
                         <small>{p.reference}</small><small>{p.notes}</small>
                       </td>
-                      <td data-label="Estado">{p.status === "valid" ? "Válido" : "Anulado"}<small>{p.void_reason}</small></td>
-                      {admin && <td>{p.status === "valid" &&
+                      <td data-label="Estado" data-summary={!p.void_reason || undefined}>{p.status === "valid" ? "Válido" : "Anulado"}<small>{p.void_reason}</small></td>
+                      {admin && <td data-summary={p.status !== "valid" || undefined}>{p.status === "valid" &&
                         <button className="button secondary danger-action" disabled={pending} onClick={async () => {
                           const result = await critical("Anular pago", money(p.amount) + ". Se recalculará el saldo y el pago permanecerá en el historial.", true, true);
                           if (result.isConfirmed) run("void_payment", { payment_id: p.id, reason: result.value }, "Pago anulado");
                         }}><Ban size={16}/>Anular pago</button>}
                       </td>}
-                    </tr>
+                    </CollapsibleRow>
                   ))}</tbody>
                 </table>
               </div>
+                </ActionDialog>
+              )}
             </details>
-          )}
-          {admin && !cancelled && (
-            <details className={styles.fold}>
-              <summary><Settings2 size={18}/>Administrar pedido</summary>
-              <p className={styles.hint}>Estos cambios requieren un motivo y se conservarán en el historial.</p>
-              <details>
-                <summary>Corregir fechas con motivo</summary>
-                <p className={styles.hint}>Usa la hora de Costa Rica. Respeta el año de confirmación y las fechas de los pagos.</p>
-                <form onSubmit={correctDates}>
-                  <fieldset className={styles.fields} disabled={pending}>
-                    <div className={styles.pair}>
-                      <label>Nueva fecha de confirmación<input type="datetime-local" name="confirmed_at"/></label>
-                      {order.delivered_at && <label>Nueva fecha de entrega<input type="datetime-local" name="delivered_at"/></label>}
-                    </div>
-                    <label>Motivo de corrección<textarea name="reason" required maxLength={1000}/></label>
-                    <button className="button secondary">Corregir fechas</button>
-                  </fieldset>
-                </form>
-              </details>
-              <div className="order-actions">
-                {previous && <button className="button secondary" disabled={pending} onClick={async () => {
-                  const result = await critical("Volver a " + orderStates[previous], "Se conservará el estado anterior en el historial.", true);
-                  if (result.isConfirmed) run("transition_order", { state: previous, reason: result.value }, "Estado actualizado");
-                }}><Undo2 size={18}/>Volver a {orderStates[previous]}</button>}
-                {state !== "delivered" && <button className="button secondary danger-action" disabled={pending} onClick={async () => {
-                  const result = await critical("Cancelar pedido", "La cancelación es definitiva. Los pagos se conservan y no habrá devolución automática.", true, true);
-                  if (result.isConfirmed) run("transition_order", { state: "cancelled", reason: result.value }, "Pedido cancelado");
-                }}><Ban size={18}/>Cancelar pedido</button>}
-              </div>
-            </details>
-          )}
+          </div>
         </>
       )}
     </div>
   );
 }
 
-export function OrderHistory({ history }: { history: OrderEvent[] }) {
-  if (!history.length) return <p className={styles.hint}>No hay operaciones registradas todavía.</p>;
+type EditorSection = "data" | "dates" | "state";
+
+export function OrderEditor({ order, admin, children }: Pick<OrderProps, "order" | "admin" | "children">) {
+  const {pending, warning, setError, run, critical} = useOrderActions(order);
+  const [section, setSection] = useState<EditorSection>("data");
+  const [datesEdited, setDatesEdited] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const state = order.production_status;
+  const previous = state === "in_production" ? "confirmed" : state === "ready" ? "in_production" : state === "delivered" ? "ready" : null;
+  const administrative = admin && !!order.confirmed_at && state !== "cancelled";
+  const canChangeState = state === "quote" || administrative;
+  const sections: [EditorSection, string][] = [["data", "Pedido"]];
+  if (administrative) sections.push(["dates", "Fechas históricas"]);
+  if (canChangeState) sections.push(["state", "Estado"]);
+
+  function select(next: EditorSection) {
+    if (next === section || pending || container.current?.querySelector('[aria-busy="true"]')) return;
+    if (container.current?.querySelector('[data-unsaved="true"]')) {
+      setError("Guarda los cambios antes de cambiar de sección. Para descartarlos, cierra la ventana.");
+      return;
+    }
+    setError("");
+    setSection(next);
+  }
+
+  async function correctDates(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if (!data.get("confirmed_at") && !data.get("delivered_at")) {
+      setError("Indica la fecha que necesitas corregir.");
+      return;
+    }
+    const reason = String(data.get("reason")).trim();
+    if (!reason) return setError("Escribe el motivo de la corrección.");
+    const result = await critical("Corregir fechas", "Las fechas anteriores y el motivo quedarán en el historial.");
+    if (result.isConfirmed) run("correct_order_dates", {
+      ...effective(data, "confirmed_at"), ...effective(data, "delivered_at"), reason,
+    }, "Fechas corregidas");
+  }
+
+  return <div ref={container} className={styles.editor} aria-busy={pending}>
+    {sections.length > 1 && <div className={styles.sections} role="group" aria-label="Opciones del pedido">
+      {sections.map(([key, name]) => (
+        <button key={key} type="button" aria-pressed={section === key} disabled={pending}
+          onClick={() => select(key)}>{name}</button>
+      ))}
+    </div>}
+    {warning}
+    {section === "data" && children}
+    {section === "dates" && administrative && order.confirmed_at && (
+      <form onSubmit={correctDates} aria-busy={pending} data-unsaved={datesEdited}
+        onChange={event => setDatesEdited([...new FormData(event.currentTarget).values()].some(Boolean))}>
+        <fieldset className={styles.fields} disabled={pending}>
+          <p className={styles.hint}>Solo cambia la fecha real que esté equivocada. La fecha solicitada por el cliente se edita en «Pedido».</p>
+          <div className={order.delivered_at ? styles.pair : undefined}>
+            <label>Nueva fecha de confirmación
+              <span className={styles.hint}>Actual · {date(order.confirmed_at)}</span>
+              <input type="datetime-local" name="confirmed_at" aria-label="Nueva fecha de confirmación"/>
+            </label>
+            {order.delivered_at && <label>Nueva fecha de entrega
+              <span className={styles.hint}>Actual · {date(order.delivered_at)}</span>
+              <input type="datetime-local" name="delivered_at" aria-label="Nueva fecha de entrega"/>
+            </label>}
+          </div>
+          <p className={styles.hint}>Hora de Costa Rica. Se deben respetar el año de confirmación y las fechas de los pagos.</p>
+          <label>Motivo de corrección<textarea name="reason" required rows={2} maxLength={1000}/></label>
+          <button className="button secondary">Corregir fechas</button>
+        </fieldset>
+      </form>
+    )}
+    {section === "state" && canChangeState && <section className={styles.stateChanges}>
+      <h3>{orderStates[state]}</h3>
+      <p className={styles.hint}>Estos cambios requieren un motivo y quedarán en el historial.</p>
+      {state === "quote" ? <CancelQuoteButton id={order.id} revision={order.revision}/> : <>
+        {previous && <button className="button secondary" disabled={pending} onClick={async () => {
+          const result = await critical("Volver a " + orderStates[previous], "Se conservará el estado anterior en el historial.", true);
+          if (result.isConfirmed) run("transition_order", { state: previous, reason: result.value }, "Estado actualizado");
+        }}><Undo2 size={18}/>Volver a {orderStates[previous]}</button>}
+        {state !== "delivered" && <button className="button secondary danger-action" disabled={pending} onClick={async () => {
+          const result = await critical("Cancelar pedido", "La cancelación es definitiva. Los pagos se conservan y no habrá devolución automática.", true, true);
+          if (result.isConfirmed) run("transition_order", { state: "cancelled", reason: result.value }, "Pedido cancelado");
+        }}><Ban size={18}/>Cancelar pedido</button>}
+      </>}
+    </section>}
+  </div>;
+}
+
+export function OrderHistory({ history, order, deposit }: { history: OrderEvent[]; order: Quote; deposit?: string | null }) {
   return (
+    <>
+    {order.confirmed_at && <div className={styles.original}>
+      <p>Confirmado el {date(order.confirmed_at)}</p>
+      {order.delivered_at && <p>Entregado el {date(order.delivered_at)}</p>}
+      {deposit && <p>Adelanto original ({order.deposit_percentage_applied} %) · {money(deposit)}</p>}
+    </div>}
+    {!history.length && <p className={styles.hint}>No hay operaciones registradas todavía.</p>}
     <ol className="order-history">{history.map(e => (
       <li key={e.event_id}>
         <strong>{events[e.action] ?? "Operación registrada"}</strong>
@@ -345,5 +431,6 @@ export function OrderHistory({ history }: { history: OrderEvent[] }) {
         {e.reason && <p>{e.reason}</p>}
       </li>
     ))}</ol>
+    </>
   );
 }

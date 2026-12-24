@@ -203,3 +203,50 @@
   .live-filters:is(.panel,.catalog-toolbar) { gap:16px; }
   .dashboard-content .live-filters { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
 }
+
+/* Las secciones secundarias se pueden plegar sin perder el contexto. */
+.workspace-main details.fold-card.panel {
+  min-width:0; align-self:start; padding:6px 16px;
+  display:block; overflow-wrap:anywhere;
+}
+.workspace-main .fold-card > summary,
+.workspace-main .timer-card > summary {
+  display:flex; align-items:center; gap:8px; padding:7px 0;
+  min-height:46px; margin:0; list-style:none; color:var(--color-plum);
+  font-size:17px; font-weight:600;
+}
+.fold-card > summary::-webkit-details-marker,
+.timer-card > summary::-webkit-details-marker {display:none}
+.workspace-main .fold-card > summary::after,
+.workspace-main .timer-card > summary::after {
+  content:""; flex:none; border:6px solid transparent; border-right:0;
+  border-left:8px solid var(--color-primary-dark); margin-left:auto; margin-right:3px;
+}
+.workspace-main :is(.fold-card,.timer-card)[open] > summary::after { transform:rotate(90deg); }
+.workspace-main .fold-card > summary h2 { font-size:17px; margin:0; line-height:1.45; min-height:0; }
+.fold-content { min-width:0; padding:6px 0 10px; }
+.fold-content > :last-child { margin-bottom:0; }
+.fold-content > :first-child { margin-top:0; }
+.dashboard-content .fold-card:not([open]) > summary h2,
+.report-cards .fold-card > summary h2 { font-size:15px; font-weight:500; }
+.report-cards .fold-card .fold-content { border-top:1px solid var(--color-border); padding-top:14px; }
+.report-cards .fold-card .report-values { gap:10px }
+.report-values dd { overflow-wrap:anywhere; }
+.workspace-main .live-filters .report-more { grid-column:1/-1; order:2; min-width:0; }
+.report-more > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; }
+.workspace-main .report-more > summary { padding-block:10px; color:var(--color-primary-dark); }
+.workspace-main .live-filters .filter-note { order:3; }
+.dashboard-content .fold-card .report-values { gap:10px; }
+.dashboard-content .fold-card .report-values dt { font-size:13px; }
+.dashboard-content .fold-card .report-values dd { margin:3px 0 0; }
+.dashboard-charts { align-items:start; }
+@media(min-width:768px){
+  .workspace-main details.fold-card.panel { padding:10px 20px; }
+  .workspace-main .fold-card > summary h2 { font-size:19px; }
+}
+@media(max-width:767px) {
+  .app-frame .workspace-main,.dashboard-content,.reports-content { gap:16px; }
+  .workspace-main .dashboard-charts { gap:12px; }
+  .workspace-main .report-cards { gap:10px; margin-block:0; }
+  .dashboard-content .fold-content .report-values > div { padding:9px 12px; }
+}

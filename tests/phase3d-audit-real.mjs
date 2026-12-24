@@ -79,7 +79,7 @@ try {
  stage='comprobantes y fallos';
  const image=await sharp({create:{width:32,height:32,channels:3,background:'#DD0675'}}).png().toBuffer();
  await go(member,'/gastos/'+own);
- await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'mismatch.jpg',mimeType:'image/jpeg',buffer:image});await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();await expect(member.page.getByRole('alert').filter({hasText:'imagen real'})).toBeVisible();ok(true,'MIME JPEG declarado con bytes PNG rechazado realmente');
+ await member.page.getByRole('button',{name:'Agregar comprobante',exact:true}).click();await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'mismatch.jpg',mimeType:'image/jpeg',buffer:image});await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();await expect(member.page.getByRole('alert').filter({hasText:'imagen real'})).toBeVisible();ok(true,'MIME JPEG declarado con bytes PNG rechazado realmente');
  const exact=Buffer.concat([image,Buffer.alloc(5*1024*1024-image.length)]);
  await member.page.getByLabel('Imagen',{exact:true}).setInputFiles({name:'maximum.png',mimeType:'image/png',buffer:exact});await member.page.getByRole('button',{name:'Guardar comprobante',exact:true}).click();
  await expect.poll(async()=>(await member.client.from('expense_files').select('id').eq('expense_id',own)).data?.length).toBe(1);ok(true,'Imagen válida exactamente 5 MiB admitida y recodificada');
@@ -110,8 +110,8 @@ try {
  ok(reclassAudit.length===1&&reclassAudit[0].user_id===admin.id&&!!reclassAudit[0].created_at&&reclassAudit[0].reason===reclassArgs.reason&&reclassAudit[0].metadata.before.category_id===categoryId&&reclassAudit[0].metadata.after.category_id===destination.id,'Auditoría específica before/after actor fecha motivo');
  ok((await admin.client.from('expenses').update({category_id:categoryId}).eq('id',reclass)).error?.code==='42501','UPDATE directo de categoría rechazado a Admin');
  ok((await member.client.from('expenses').update({category_id:categoryId}).eq('id',reclass)).error?.code==='42501','UPDATE directo de categoría rechazado a Colaborador');
- await go(member,'/gastos/'+reclass);ok(await member.page.getByRole('heading',{name:'Reclasificación administrativa'}).count()===0,'Colaborador sin formulario de reclasificación');
- await go(admin,'/gastos/'+reclass);await admin.page.getByLabel('Nueva categoría').selectOption(categoryId);await admin.page.getByLabel('Motivo de reclasificación').fill('Corrección desde interfaz de Administración');await admin.page.getByRole('button',{name:'Reclasificar gasto',exact:true}).click();await admin.page.getByRole('button',{name:'Reclasificar',exact:true}).click();await expect(admin.page.getByText('Categoría corregida; historial conservado')).toBeVisible();
+ await go(member,'/gastos/'+reclass);ok(await member.page.getByRole('button',{name:'Cambiar categoría'}).count()===0,'Colaborador sin formulario de reclasificación');
+ await go(admin,'/gastos/'+reclass);await admin.page.getByRole('button',{name:'Cambiar categoría'}).click();await admin.page.getByLabel('Nueva categoría').selectOption(categoryId);await admin.page.getByLabel('Motivo de reclasificación').fill('Corrección desde interfaz de Administración');await admin.page.getByRole('button',{name:'Reclasificar gasto',exact:true}).click();await admin.page.getByRole('button',{name:'Reclasificar',exact:true}).click();await expect(admin.page.getByText('Categoría corregida; historial conservado')).toBeVisible();
  ok((await read(reclass)).category_id===categoryId,'Reclasificación real desde interfaz Admin');
  const historicBefore=await read(historical);
  ok(!(await admin.client.rpc('reclassify_expense',{target:historical,expected_revision:historicBefore.revision,new_category:destination.id,reason:'Clasificación de gasto USD histórico'})).error,'Reclasificación USD histórica autorizada');

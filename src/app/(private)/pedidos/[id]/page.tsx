@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarDays, Calculator, ChevronRight, Clock3, ClipboardList, History, PackageOpen, Pencil, ReceiptText, Truck } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronRight, Clock3, Eye, History, Images, MapPin, PackageOpen, Pencil, ReceiptText, Truck } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/features/catalog/schema";
-import { QuoteForm, CancelQuoteButton, QuoteFiles } from "@/components/quote-form";
+import { QuoteForm, QuoteFiles } from "@/components/quote-form";
+import { ActionDialog } from "@/components/action-dialog";
 import { deliveryNames, money, businessDate, pieceLabel, type Quote, type QuoteLine, type ClientOption, type ProductOption, type QuoteFile } from "@/features/orders/domain";
-import { OrderHistory, OrderOperations } from "@/components/order-operations";
+import { OrderEditor, OrderHistory, OrderOperations } from "@/components/order-operations";
 import { OrderTimer } from "@/components/work-timer";
 import styles from "./detail.module.css";
 import { orderStates, type Payment, type PaymentSummary, type OrderEvent } from "@/features/orders/domain";
@@ -89,7 +90,9 @@ export default async function QuotePage({ params, searchParams }: {
   const fee = lines.find(line => line.id === order.delivery_item_id && line.is_active);
   const active = pieces.filter(line => line.is_active);
   const title = order.order_number ?? (state === "cancelled" ? "Cotización cancelada" : "Cotización");
-  const delivery = new Intl.DateTimeFormat("es-CR", { dateStyle: "long", timeZone: "UTC" })
+  const editorTitle = state === "cancelled" ? "Ver detalle del pedido" : state === "quote" ? "Editar cotización" : "Editar pedido";
+  const fileCount = files.filter(file => file.is_active).length;
+  const delivery = new Intl.DateTimeFormat("es-CR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
     .format(new Date(order.requested_delivery_date));
   const item = (line: QuoteLine) => (
     <li key={line.id}>
@@ -105,14 +108,24 @@ export default async function QuotePage({ params, searchParams }: {
           {back}
           <span className={styles.status} data-state={state}>{orderStates[state]}</span>
         </div>
-        <h1>{order.order_name || title}{order.order_name && order.order_number && <small>{order.order_number}</small>}</h1>
+        <div className={styles.title}>
+          <h1>{order.order_name || title}{order.order_name && order.order_number && <small>{order.order_number}</small>}</h1>
+          <ActionDialog key={order.revision} title={editorTitle} wide className={styles.pencil}
+            trigger={state === "cancelled" ? <Eye size={18}/> : <Pencil size={18}/>}>
+            <OrderEditor order={order} admin={admin}>{form}</OrderEditor>
+          </ActionDialog>
+        </div>
         <div className={styles.row}>
           <Link className={styles.customer} href={`/clientes/${order.client_id}`}>
             {order.client_snapshot.name}<ChevronRight size={16}/>
           </Link>
           <div className={styles.delivery}>
-            <CalendarDays size={17}/>
-            <span>{order.quoted_delivery_type ? deliveryNames[order.quoted_delivery_type] : "Entrega solicitada"} · <time dateTime={order.requested_delivery_date}>{delivery}</time>{fee && " · " + money(fee.unit_price)}</span>
+            <span><CalendarDays size={16} aria-hidden/>Fecha solicitada <time dateTime={order.requested_delivery_date}>{delivery}</time></span>
+            {(order.quoted_delivery_type || fee) && <span>
+              {order.quoted_delivery_type === "shipping" ? <Truck size={16} aria-hidden/> : <MapPin size={16} aria-hidden/>}
+              {order.quoted_delivery_type ? deliveryNames[order.quoted_delivery_type] : "Entrega"}
+              {fee && <strong>{money(fee.unit_price)}</strong>}
+            </span>}
           </div>
         </div>
         <QuoteAlert date={order.requested_delivery_date} status={state} today={today}/>
@@ -136,48 +149,34 @@ export default async function QuotePage({ params, searchParams }: {
         )}
       </OrderOperations>}
 
+      <div className={styles.resources}>
+        <ActionDialog title="Fotos y referencias" label={`Fotos y referencias (${fileCount})`}
+          className={styles.resource} trigger={<><Images size={18}/>Fotos{fileCount > 0 && <span>{fileCount}</span>}</>}>
+          <QuoteFiles id={id} files={files} editable={state !== "cancelled"}/>
+        </ActionDialog>
+        <ActionDialog title="Historial del pedido" className={styles.resource} trigger={<><History size={18}/>Historial</>}>
+          <OrderHistory history={history} order={order} deposit={summary?.deposit_required_amount}/>
+          {order.confirmed_at && active.length > 0 && (
+            <details className={styles.hours}>
+              <summary><Clock3 size={17}/>Horas por pieza</summary>
+              {active.map(line => (
+                <Link className="text-link" key={line.id} href={`/tiempo?order=${id}&line=${line.id}`}>
+                  {pieceLabel(line)}
+                </Link>
+              ))}
+            </details>
+          )}
+          <p className="muted small">Referencia interna · {id}</p>
+        </ActionDialog>
+      </div>
       <nav className={styles.tools} aria-label="En este pedido">
-        {order.confirmed_at && (
-          <Link href={`/envios?order=${id}`}><Truck size={19}/>Envío o retiro</Link>
-        )}
-        {order.confirmed_at && state !== "in_production" && (
-          <Link href={`/tiempo?order=${id}`}><Clock3 size={19}/>Historial de horas</Link>
-        )}
-        <Link href={`/gastos?order=${id}`}><ReceiptText size={19}/>{admin ? "Gastos del pedido" : "Mis gastos"}</Link>
         <Link href={`/inventario/operaciones?order=${id}`} aria-label="Materiales: consumos y devoluciones">
-          <PackageOpen size={19}/>Materiales
+          <PackageOpen size={18}/>Materiales
         </Link>
-        {admin && <Link href={`/costeo?order=${id}`}><Calculator size={19}/>Costeo</Link>}
+        <Link href={`/gastos?order=${id}`} aria-label={admin ? "Gastos del pedido" : "Mis gastos"}>
+          <ReceiptText size={18}/>{admin ? "Gastos" : "Mis gastos"}
+        </Link>
       </nav>
-      {order.confirmed_at && state !== "in_production" && active.length > 0 && (
-        <details className={styles.fold}>
-          <summary><Clock3 size={18}/>Ver horas por producto</summary>
-          {active.map(l => (
-            <Link className="text-link" key={l.id} href={`/tiempo?order=${id}&line=${l.id}`}>
-              Ver horas · {pieceLabel(l)}
-            </Link>
-          ))}
-        </details>
-      )}
-      {state === "quote" && !active.length ? form : (
-        <details className={styles.fold} key={order.revision}>
-          <summary>
-            {state === "cancelled" ? <ClipboardList size={18}/> : <Pencil size={18}/>}
-            {state === "cancelled" ? "Detalle guardado" : state === "quote" ? "Editar cotización" : "Ver y editar el pedido"}
-          </summary>
-          {form}
-        </details>
-      )}
-      <details className={styles.fold} >
-        <summary>Fotos y referencias ({files.filter(file => file.is_active).length})</summary>
-        <QuoteFiles id={id} files={files} editable={state !== "cancelled"}/>
-      </details>
-      <details className={styles.fold}>
-        <summary><History size={18}/>Historial del pedido</summary>
-        <OrderHistory history={history}/>
-        <p className="muted small">Referencia interna · {id}</p>
-      </details>
-      {state === "quote" && <div className={styles.cancel}><CancelQuoteButton id={id} revision={order.revision}/></div>}
     </div>
   );
 }

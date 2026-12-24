@@ -1,3 +1,4 @@
+import { FoldCard } from "@/components/fold-card";
 import Image from "next/image";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -31,13 +32,11 @@ export default async function Settings() {
         </div>
       </div>
       <div className="catalog-detail">
-        <section className="panel">
-          <h2>Tu emprendimiento</h2>
+        <FoldCard expanded title="Tu emprendimiento">
           <SettingsForm row={data} />
-        </section>
+        </FoldCard>
         <aside className="form-stack">
-          <section className="panel">
-            <h2>Logo</h2>
+          <FoldCard title="Logo">
             {data.logo_path ? (
               <Image
                 unoptimized
@@ -52,9 +51,8 @@ export default async function Settings() {
               </p>
             )}
             <ImageUpload productId={null} />
-          </section>
-          <section className="panel form-stack">
-            <h2>Moneda y numeración</h2>
+          </FoldCard>
+          <FoldCard title="Moneda y numeración">
             <p>Productos y pedidos: colones (CRC).</p>
             <p>
               Formato de pedido: <strong>{data.order_number_format}</strong>
@@ -62,11 +60,10 @@ export default async function Settings() {
             <p className="muted">
               El número se asigna al confirmar el pedido. El consecutivo se reinicia cada año.
             </p>
-          </section>
+          </FoldCard>
         </aside>
       </div>
-      <section className="panel section-space form-stack">
-        <h2>Tipo de cambio de venta</h2>
+      <FoldCard title="Tipo de cambio de venta">
         {rate ? (
           <>
             <p className="exchange-value">1 USD = ₡{rate.sell_rate}</p>
@@ -93,7 +90,7 @@ export default async function Settings() {
           conversión no modifica el importe original del material.
         </p>
         <RefreshRate />
-      </section>
+      </FoldCard>
     </>
   );
 }

@@ -32,7 +32,7 @@ async function capture(page: Page, name: string) {
 
 async function confirm(page: Page, action: string, decision = "Confirmar") {
   await page.getByRole("button", { name: action, exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: decision, exact: true }).click();
+  await page.locator(".swal2-popup").getByRole("button", { name: decision, exact: true }).click();
 }
 
 async function openSection(page: Page, name: string) {
@@ -84,12 +84,42 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await expect(main.getByRole("button", { name: "Registrar pago" })).toHaveCount(0);
     await expect(main.locator("header")).toContainText("₡1.800,00");
     const id = new URL(page.url()).pathname.split("/").at(-1)!;
+    await main.getByRole("button",{name:"Editar cotización"}).click();
+    const edit=page.getByRole("dialog",{name:"Editar cotización"});
+    await expect(edit.getByLabel("Nombre del pedido")).toHaveValue("Regalo para Ana");
+    await edit.getByLabel("Nombre del pedido").fill("Otro título");
+    await page.keyboard.press("Escape");
+    await page.locator(".swal2-popup").getByRole("button",{name:"Seguir editando"}).click();
+    await expect(edit.getByLabel("Nombre del pedido")).toHaveValue("Otro título");
+    await edit.getByRole("button",{name:"Cerrar ventana"}).click();
+    await page.locator(".swal2-popup").getByRole("button",{name:"Descartar"}).click();
+    await expect(edit).toHaveCount(0);
+    await main.getByRole("button",{name:/Fotos y referencias/}).click();
+    const photos=page.getByRole("dialog",{name:"Fotos y referencias"});
+    await photos.getByLabel("Descripción de referencia").fill("Color de la bufanda");
+    await page.keyboard.press("Escape");
+    await page.locator(".swal2-popup").getByRole("button",{name:"Descartar"}).click();
+    await expect(photos).toHaveCount(0);
     await confirm(page, "Confirmar pedido");
     await expect(page.getByRole("heading", { name: orderNumber })).toBeVisible();
     await expect(main.getByRole("button", { name: "Empezar producción" })).toHaveCount(0);
-    await main.getByRole("button", { name: "Adelanto · ₡12.500,00" }).click();
-    await expect(main.getByLabel("Monto CRC")).toHaveValue("12500.00");
-    await main.getByLabel("Método").selectOption("sinpe_movil");
+    await main.getByRole("button",{name:"Editar pedido"}).click();
+    const editor=page.getByRole("dialog",{name:"Editar pedido"});
+    await expect(editor.getByLabel("Nombre del pedido")).toHaveValue("Regalo para Ana");
+    await capture(page,"editar");
+    if(role==="admin"){
+      await editor.getByText("Fechas históricas",{exact:true}).click();
+      await expect(editor.getByLabel("Nueva fecha de confirmación")).toBeVisible();
+    }else await expect(editor.getByText("Fechas históricas",{exact:true})).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+    await main.getByRole("button",{name:"Registrar un pago"}).click();
+    const pay=page.getByRole("dialog").filter({has:page.getByLabel("Monto CRC")});
+    await pay.getByRole("button", { name: "Adelanto · ₡12.500,00" }).click();
+    await expect(pay.getByLabel("Monto CRC")).toHaveValue("12500.00");
+    await pay.getByLabel("Método").click();
+    await page.getByRole("listbox").getByRole("option",{name:/SINPE/i}).click();
+    await expect(pay.getByLabel("Método")).toHaveValue("sinpe_movil");
     await capture(page, "adelanto");
     await confirm(page, "Registrar pago");
     await expect(main.getByText("Abonado", { exact: true })).toBeVisible();
@@ -125,7 +155,7 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await main.getByRole("button", { name: "Reanudar" }).click();
     await expect(main.getByRole("button", { name: "Pausar" })).toBeEnabled();
     await confirm(page, "Finalizar", "Finalizar");
-    await expect(main.getByText("Finalizada", { exact: true })).toBeVisible();
+    await expect(main.locator("tbody tr").first()).toContainText("Finalizada");
     await page.reload();
     await expect(main.getByRole("button", { name: "Iniciar", exact: true })).toBeEnabled();
     await expect(indicator).toHaveCount(0);
@@ -142,9 +172,12 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await main.getByRole("link", { name: "Volver al pedido" }).click();
     await expect(main.getByRole("heading", { name: orderNumber })).toBeVisible();
     await expect(main.getByText("Pagos registrados (1)")).toBeVisible();
-    await main.getByRole("link",{name:"Envío o retiro"}).click();
-    await expect(main.locator("select[name=delivery_type]")).toHaveValue("shipping");
+    await expect(main.getByRole("link",{name:/Envío o retiro|Historial de horas|Costeo/})).toHaveCount(0);
+    await page.goto("/envios");
+    await main.getByRole("combobox",{name:"Pedido para preparar entrega"}).selectOption(id);
     await expect(main.getByText(/Según la cotización/)).toBeVisible();
+    await main.getByRole("button",{name:"Cambiar tipo de entrega"}).click();
+    await expect(main.locator("select[name=delivery_type]")).toHaveValue("shipping");
     await main.getByRole("link",{name:/Volver al pedido · Regalo para Ana/}).click();
     await main.getByRole("link", { name: role === "admin" ? "Gastos del pedido" : "Mis gastos", exact: true }).click();
     await expect(page).toHaveURL("/gastos?order=" + id);
@@ -175,7 +208,9 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await expect(main.getByText("Saldo ₡12.500,00")).toBeVisible();
     await main.getByRole("link", { name: "Registrar pago" }).click();
     await expect(page).toHaveURL("/pedidos/" + id + "#pago");
-    await expect(main.getByLabel("Monto CRC")).toBeInViewport();
+    await expect(pay.getByLabel("Monto CRC")).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(pay).toHaveCount(0);
     await main.getByRole("link", {name:customer}).click();
     await expect(main.getByRole("link", {name:orderNumber})).toBeVisible();
     await main.getByRole("link",{name:"Nuevo pedido"}).click();

@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { readWork, operateWork, workLines } from "@/features/work/actions";
 import { duration, focusedSession, type WorkOrder, type WorkRead, type WorkSession, type WorkOperation } from "@/features/work/types";
 import { orderLabel, orderStates, type Quote } from "@/features/orders/domain";
+import { ActionDialog } from "@/components/action-dialog";
+import { CollapsibleRow } from "@/components/collapsible-row";
 import "./work-timer.css";
 
 export type OrderOption = WorkOrder & Pick<Quote, "id" | "production_status" | "requested_delivery_date">;
@@ -206,7 +208,7 @@ function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
     if (state?.sessions.some((item) => item.id === newSession.current)) newSession.current = null;
   }
 
-  function run(operation: WorkOperation, target: string, revision: number | null, payload: Record<string,unknown>) {
+  function run(operation: WorkOperation, target: string, revision: number | null, payload: Record<string,unknown>, onSuccess?: () => void) {
     const signature = JSON.stringify({operation, target, revision, payload});
     if (request.current?.signature !== signature) request.current = {signature, id: crypto.randomUUID()};
     const id = request.current.id;
@@ -221,6 +223,7 @@ function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
         }
         request.current = null;
         newSession.current = null;
+        onSuccess?.();
         toast.success(notices[operation]);
         await refresh();
         router.refresh();
@@ -253,9 +256,9 @@ function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
     run(op, session.id, session.revision, reason ? {reason} : {});
   }
 
-  function create(operation: "start" | "historical", payload: Record<string,unknown>) {
+  function create(operation: "start" | "historical", payload: Record<string,unknown>, onSuccess?: () => void) {
     newSession.current ??= crypto.randomUUID();
-    run(operation, newSession.current, null, payload);
+    run(operation, newSession.current, null, payload, onSuccess);
   }
 
   const message = error || history?.error || clock.error;
@@ -359,15 +362,17 @@ function TimerControls({orderId, lines, admin, actions, initialLine, compact}: {
 export function OrderTimer({orderId, lines, userId, admin}: Controls & {orderId: string; lines: Line[]}) {
   const history = useWork(orderId);
   const actions = useTimerActions(userId, history);
-  return <section className="panel timer-focus" aria-busy={actions.pending}>
-    <h2><Timer size={22} aria-hidden/>Cronómetro</h2>
-    {actions.warning}
-    <TimerControls orderId={orderId} lines={lines} admin={admin} actions={actions} compact/>
-    <Link className="timer-history-link" href={`/tiempo?order=${orderId}`}>
-      <History size={18} aria-hidden/>Ver historial de horas
-      {history.data && <span>Total {duration(history.data.sessions.reduce((total, item) => total + history.seconds(item), 0))}</span>}
-    </Link>
-  </section>;
+  const total = history.data && duration(history.data.sessions.reduce((sum, session) => sum + history.seconds(session), 0));
+  return <details open className="panel timer-card" aria-busy={actions.pending}>
+    <summary><Timer size={20} aria-hidden/>Cronómetro{total && <small>Total {total}</small>}</summary>
+    <div className="timer-focus timer-order-body">
+      {actions.warning}
+      <TimerControls orderId={orderId} lines={lines} admin={admin} actions={actions} compact/>
+      <Link className="timer-total-link" href={`/tiempo?order=${orderId}`} aria-label={`Tiempo acumulado ${total ?? ""}, consultar sesiones`}>
+        <History size={17} aria-hidden/>Total {total ?? "…"}
+      </Link>
+    </div>
+  </details>;
 }
 
 function PausedOrders({orders, paused, actions}: {orders: OrderOption[]; paused: WorkSession[]; actions: Actions}) {
@@ -391,7 +396,7 @@ function PausedOrders({orders, paused, actions}: {orders: OrderOption[]; paused:
           {!running && <button type="button" className="button secondary" disabled={actions.pending}
             aria-label={`Reanudar ${item ? orderLabel(item) : "pedido"}`}
             onClick={() => void actions.control("resume", session)}>
-            <Play size={18} aria-hidden/>Reanudar
+            <Play size={18} aria-hidden/><span>Reanudar</span>
           </button>}
         </li>;
       })}
@@ -481,7 +486,9 @@ export function WorkPanel({initial, order, orders, lines, userId, admin, workers
                 {admin && <><th>Tarifa histórica</th><th>Acciones</th></>}
               </tr></thead>
               <tbody>
-                {sessions.map((item) => <tr key={item.id}>
+                {sessions.map((item) => <CollapsibleRow key={item.id} label={`Detalles de ${item.worker_name} · ${date(item.started_at)}`}
+                  title={item.worker_name} subtitle={`${names[item.status]} · ${date(item.started_at)}`}
+                  badge={<strong className="work-clock">{duration(history.seconds(item))}</strong>}>
                   <td data-label="Persona">
                     <strong>{item.worker_name}</strong>
                     <small>{item.activity || "Sin actividad indicada"}</small>
@@ -497,37 +504,52 @@ export function WorkPanel({initial, order, orders, lines, userId, admin, workers
                       </p>)}
                     </details>}
                   </td>
-                  <td data-label="Tiempo">
+                  <td data-label="Tiempo" data-summary>
                     <span>{names[item.status]}</span>
                     <strong className="work-clock">{duration(history.seconds(item))}</strong>
                   </td>
                   {admin && <>
                     <td data-label="Tarifa">{rates[item.id] ? `₡${rates[item.id]} / hora` : "Consultar al recargar"}</td>
                     <td>
-                      {item.status === "finished" ? <details>
-                        <summary>Corregir sesión</summary>
-                        <WorkEdit key={item.id + "-" + item.revision} session={item} orders={orders} lines={lines}
-                          workers={workers} pending={pending} onSave={(data) => actions.run("correct", item.id, item.revision, data)}/>
-                      </details> : item.user_id !== userId
+                      {item.status === "finished" ? <HistoryEditor session={item} orders={orders} lines={lines}
+                        workers={workers} actions={actions}/> : item.user_id !== userId
                         ? <SessionButtons session={item} actions={actions}/>
                         : <span className="muted">Tu sesión actual</span>}
                     </td>
                   </>}
-                </tr>)}
+                </CollapsibleRow>)}
               </tbody>
             </table>
           </div>}
-        {admin && <details className="timer-manual"><summary>Registrar sesión histórica</summary>
-          <WorkEdit orders={orders} lines={lines} workers={workers} pending={pending}
-            defaultOrder={order.id} onSave={(data) => actions.create("historical", data)}/>
-        </details>}
+        {admin && <HistoryEditor orders={orders} lines={lines} workers={workers} actions={actions} defaultOrder={order.id}/>}
     </section>}
   </div>;
+}
+
+function HistoryEditor({session, orders, lines, workers, actions, defaultOrder}: {
+  session?: WorkSession; orders: OrderOption[]; lines: Line[]; workers: TeamMember[]; actions: Actions; defaultOrder?: string;
+}) {
+  // Keep the revision opened by the administrator even when the timer refreshes.
+  const [editing, setEditing] = useState<WorkSession | "new" | null>(null);
+  const title = session ? "Corregir sesión" : "Registrar sesión histórica";
+  function close() { setEditing(null); }
+  return <ActionDialog title={title} wide open={editing !== null} disabled={actions.pending}
+    onOpenChange={value => { if (!actions.pending) setEditing(value ? session ?? "new" : null); }}
+    className={session ? "timer-edit-link" : "timer-edit-link timer-manual"}
+    trigger={<>{!session && <Plus size={17} aria-hidden/>}{title}</>}>
+    {editing && <>
+      {actions.warning}
+      <WorkEdit orders={orders} lines={lines} workers={workers} pending={actions.pending}
+        defaultOrder={defaultOrder} session={editing === "new" ? undefined : editing}
+        onSave={data => editing === "new" ? actions.create("historical", data, close)
+          : actions.run("correct", editing.id, editing.revision, data, close)}/>
+    </>}
+  </ActionDialog>;
 }
 function WorkEdit({session,orders,lines,workers,pending,defaultOrder,onSave}:{session?:WorkSession;orders:OrderOption[];lines:Line[];workers:{id:string;full_name:string;status:string}[];pending:boolean;defaultOrder?:string;onSave:(p:Record<string,unknown>)=>void}){
  const [lineOptions,setLineOptions]=useState(lines),[selectedLine,setSelectedLine]=useState(session?.order_item_id??''),[loadingLines,setLoadingLines]=useState(false);
  const initialPauses=(session?.pauses??[]).map(p=>({paused_at:local(p.paused_at),resumed_at:local(p.resumed_at),original:p as {paused_at:string;resumed_at:string|null}|undefined}));const [pauses,setPauses]=useState(initialPauses);const [formError,setFormError]=useState('');
- return <form onSubmit={async e=>{e.preventDefault();setFormError('');const f=new FormData(e.currentTarget),p:Record<string,unknown>={reason:f.get('reason')};for(const k of ['order_id','order_item_id','activity','started_at','finished_at']){const value=String(f.get(k)??'');const original=session?(k==='started_at'||k==='finished_at'?local(session[k]):String(session[k as 'order_id'|'order_item_id'|'activity']??'')):undefined;if(value!==original)p[k]=k.endsWith('_at')?instant(value):value||null;}if(!session){p.user_id=f.get('user_id');p.hourly_rate=f.get('hourly_rate');}if(!session||JSON.stringify(pauses)!==JSON.stringify(initialPauses))p.pauses=pauses.map(x=>({paused_at:x.original&&x.paused_at===local(x.original.paused_at)?x.original.paused_at:instant(x.paused_at),resumed_at:x.original&&x.resumed_at===local(x.original.resumed_at)?x.original.resumed_at:instant(x.resumed_at)}));if(p.hourly_rate&&(!/^\d+(\.\d{1,2})?$/.test(String(p.hourly_rate))||!/[1-9]/.test(String(p.hourly_rate)))){setFormError('Tarifa positiva con máximo dos decimales.');return;}const r=await Swal.fire({title:session?'Corregir historia':'Registrar historia',text:'Se conservarán el motivo y los datos en auditoría.',showCancelButton:true,confirmButtonText:'Guardar',cancelButtonText:'Volver',confirmButtonColor:'#A70459'});if(r.isConfirmed)onSave(p);}}>
+ return <form aria-busy={pending} onChange={e=>{e.currentTarget.dataset.unsaved='true';}} data-unsaved={JSON.stringify(pauses)!==JSON.stringify(initialPauses)||undefined} onSubmit={async e=>{e.preventDefault();setFormError('');const f=new FormData(e.currentTarget),p:Record<string,unknown>={reason:f.get('reason')};for(const k of ['order_id','order_item_id','activity','started_at','finished_at']){const value=String(f.get(k)??'');const original=session?(k==='started_at'||k==='finished_at'?local(session[k]):String(session[k as 'order_id'|'order_item_id'|'activity']??'')):undefined;if(value!==original)p[k]=k.endsWith('_at')?instant(value):value||null;}if(!session){p.user_id=f.get('user_id');p.hourly_rate=f.get('hourly_rate');}if(!session||JSON.stringify(pauses)!==JSON.stringify(initialPauses))p.pauses=pauses.map(x=>({paused_at:x.original&&x.paused_at===local(x.original.paused_at)?x.original.paused_at:instant(x.paused_at),resumed_at:x.original&&x.resumed_at===local(x.original.resumed_at)?x.original.resumed_at:instant(x.resumed_at)}));if(p.hourly_rate&&(!/^\d+(\.\d{1,2})?$/.test(String(p.hourly_rate))||!/[1-9]/.test(String(p.hourly_rate)))){setFormError('Tarifa positiva con máximo dos decimales.');return;}const r=await Swal.fire({title:session?'Corregir historia':'Registrar historia',text:'Se conservarán el motivo y los datos en auditoría.',showCancelButton:true,confirmButtonText:'Guardar',cancelButtonText:'Volver',confirmButtonColor:'#A70459'});if(r.isConfirmed)onSave(p);}}>
  <fieldset className="quote-fields work-edit" disabled={pending}><p className="muted">Fechas en Costa Rica. La tarifa y el trabajador de una sesión existente nunca cambian.</p>{formError&&<p role="alert">{formError}</p>}
  {!session&&<><label>Trabajador<select name="user_id" required>{workers.map(w=><option key={w.id} value={w.id}>{w.full_name}{w.status==='inactive'?' (inactivo)':''}</option>)}</select></label><label>Tarifa histórica CRC<input name="hourly_rate" inputMode="decimal" required pattern="[0-9]+([.][0-9]{1,2})?"/></label></>}
  <label>Pedido<select name="order_id" required disabled={loadingLines} defaultValue={session?.order_id??defaultOrder} onChange={async e=>{setSelectedLine('');setLineOptions([]);setLoadingLines(true);try{const r=await workLines(e.target.value);if(r.error)setFormError(r.error);else setLineOptions(r.lines??[]);}catch{setFormError('Sin conexión: vuelve a seleccionar el pedido.');}finally{setLoadingLines(false);}}}>{orders.map(o=><option key={o.id} value={o.id}>{orderLabel(o)}</option>)}</select></label>

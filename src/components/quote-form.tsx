@@ -404,7 +404,7 @@ export function QuoteForm({order, initialLines, clients, products, admin, today,
 }
 export function CancelQuoteButton({ id, revision }: { id: string; revision: number }) {
   const router = useRouter(); const [pending, start] = useTransition(); const [error, setError] = useState("");
-  return <><button type="button" className="button secondary" disabled={pending} onClick={async () => {
+  return <><button type="button" className="button secondary danger-action" disabled={pending} aria-busy={pending} onClick={async () => {
     const result = await Swal.fire({ title: "Cancelar cotización", text: "Se conservará el historial. Esta acción no permite reactivar la cotización.", input: "textarea", inputLabel: "Motivo obligatorio", inputAttributes: { maxlength: "1000" }, showCancelButton: true, confirmButtonText: "Cancelar cotización", cancelButtonText: "Volver", confirmButtonColor: "#D92D47", inputValidator: (value) => !value.trim() ? "Escribe el motivo" : undefined });
     if (!result.isConfirmed) return;
     start(async () => { try { const response = await cancelQuote(id, revision, result.value); if (response.error) setError(response.error); else { toast.success("Cotización cancelada"); router.refresh(); } } catch { setError("No se pudo conectar. Comprueba el estado antes de reintentar."); } });
@@ -412,10 +412,13 @@ export function CancelQuoteButton({ id, revision }: { id: string; revision: numb
 }
 export function QuoteFiles({ id, files, editable }: { id: string; files: QuoteFile[]; editable: boolean }) {
   const router = useRouter(); const [pending, start] = useTransition(); const [error, setError] = useState("");
-  return <section className="panel"><h2>Referencias del encargo</h2><p className="muted">Imágenes privadas JPEG, PNG o WebP. Hasta 5 MB y 25 megapíxeles, sin animación. Reemplazar conserva la versión anterior.</p>
+  return <section><p className="muted">Imágenes privadas JPEG, PNG o WebP. Hasta 5 MB y 25 megapíxeles, sin animación. Reemplazar conserva la versión anterior.</p>
     {!files.length && <p>No hay referencias todavía.</p>}
     <div className="image-grid">{files.map((file) => <figure key={file.id} className="image-card"><a href={`/api/order-file/${file.id}`} target="_blank" rel="noreferrer"><Image unoptimized src={`/api/order-file/${file.id}`} width={400} height={300} alt={file.caption || "Referencia del pedido"}/></a><figcaption>{file.caption || "Referencia"} · {file.is_active ? "Vigente" : "Versión anterior"}</figcaption></figure>)}</div>
-    {editable && <form onSubmit={(event) => { event.preventDefault(); const element = event.currentTarget; const data = new FormData(element); setError(""); start(async () => { try { const result = await uploadQuoteFile(id, data); if (result.error) setError(result.error); else { element.reset(); toast.success("Referencia guardada"); router.refresh(); } } catch { setError("No se pudo conectar. Intenta nuevamente."); } }); }}>
+    {editable && <form aria-busy={pending}
+      onChange={event => { event.currentTarget.dataset.unsaved = "true"; }}
+      onReset={event => { delete event.currentTarget.dataset.unsaved; }}
+      onSubmit={(event) => { event.preventDefault(); const element = event.currentTarget; const data = new FormData(element); setError(""); start(async () => { try { const result = await uploadQuoteFile(id, data); if (result.error) setError(result.error); else { element.reset(); toast.success("Referencia guardada"); router.refresh(); } } catch { setError("No se pudo conectar. Intenta nuevamente."); } }); }}>
       <fieldset className="quote-fields" disabled={pending}><label>Imagen de referencia<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required /></label><label>Descripción de referencia<input name="caption" maxLength={300}/></label>
         <label>Reemplazar referencia<select name="replaces"><option value="">Agregar nueva referencia</option>{files.filter((f) => f.is_active).map((f) => <option key={f.id} value={f.id}>{f.caption || f.id.slice(0,8)}</option>)}</select></label>
         <button className="button secondary"><ImagePlus size={18}/>{pending ? "Subiendo…" : "Guardar referencia"}</button></fieldset>

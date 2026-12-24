@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import Swal from "sweetalert2";
 import { MailPlus, LoaderCircle } from "lucide-react";
@@ -7,11 +7,15 @@ import { inviteUser, updateUser } from "@/features/users/actions";
 import type { Profile } from "@/lib/auth";
 export function InviteForm() {
   const [state, action, pending] = useActionState(inviteUser, {});
+  const feedback = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (state.success) toast.success(state.success);
+    feedback.current?.focus();
   }, [state]);
   return (
-    <form action={action} className="form-stack" aria-busy={pending}>
+    <form action={action} className="form-stack" aria-busy={pending}
+      onChange={event=>{event.currentTarget.dataset.unsaved = "true";}}
+      onReset={event=>{delete event.currentTarget.dataset.unsaved;}}>
       <label>
         Nombre
         <input name="full_name" required maxLength={120} autoComplete="name" />
@@ -30,12 +34,12 @@ export function InviteForm() {
         Recibirá un correo para establecer su acceso como Colaborador.
       </p>
       {state.error && (
-        <p role="alert" className="message error">
+        <p role="alert" className="message error" ref={feedback} tabIndex={-1}>
           {state.error}
         </p>
       )}
       {state.success && (
-        <p role="status" className="message success">
+        <p role="status" className="message success" ref={feedback} tabIndex={-1}>
           {state.success}
         </p>
       )}

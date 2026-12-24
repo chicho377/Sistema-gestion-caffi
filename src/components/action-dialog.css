@@ -1,0 +1,44 @@
+html:has(.action-layer,dialog[open].option-picker) { overflow:hidden; }
+.action-layer {
+  position:fixed; inset:0; z-index:100; background:rgb(52 25 41 / 40%);
+  display:grid; align-items:end; justify-items:center; grid-template-columns:minmax(0,1fr);
+}
+.action-sheet {
+  display:grid; grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr);
+  max-height:94vh; max-height:94dvh; width:min(100%,540px); min-width:0;
+  background:white; color:var(--color-text); line-height:1.5;
+  border-radius:22px 22px 0 0; box-shadow:0 10px 60px #342b3126;
+}
+.action-sheet-head {
+  display:flex; justify-content:space-between; align-items:center;
+  gap:12px; padding:12px 12px 10px 18px; border-bottom:1px solid var(--color-border);
+}
+.action-sheet-head h2 { font-size:19px; margin:0; }
+.action-sheet-head .icon-button,.option-picker .icon-button {
+  width:44px; height:44px; border-radius:50%; color:var(--color-primary-dark);
+  background:var(--color-surface-pink); flex:none;
+}
+.action-sheet-body {
+  min-width:0; padding:16px 16px calc(20px + env(safe-area-inset-bottom));
+  overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+}
+.action-sheet-body :is(input,select,textarea) { max-width:100%; font-size:16px; }
+.action-sheet-body :is(input,select,textarea,button) { scroll-margin-block:18px; }
+.action-sheet-body :is(.quote-editor,.order-history) { margin:0; }
+.action-sheet-body .quote-editor .panel { padding:14px; box-shadow:none; }
+.action-sheet-body .quote-editor .quote-summary { top:0; }
+.action-sheet-body > :last-child { margin-bottom:0; }
+.action-sheet-wide { width:min(100%,1080px); }
+@media(min-width:600px) {
+  .action-layer {padding:24px; align-items:center;}
+  .action-sheet {border-radius:22px; max-height:min(90dvh,100dvh - 48px);}
+  .action-sheet-head {padding:14px 20px 14px 24px;}
+  .action-sheet-body {padding:22px 24px 24px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .action-sheet, dialog.option-picker[open] { animation:sheet-in 190ms ease-out; }
+}
+@keyframes sheet-in {
+  from { opacity:0; transform:translateY(12px); }
+  to { opacity:1; transform:translateY(0); }
+}

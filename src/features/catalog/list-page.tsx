@@ -1,4 +1,5 @@
 import { LiveFilters } from "@/components/live-filters";
+import { CollapsibleRow } from "@/components/collapsible-row";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus, ArrowRight, PackageOpen } from "lucide-react";
@@ -79,7 +80,6 @@ export default async function CatalogPage({
         <div>
           <span className="eyebrow">TU TALLER</span>
           <h1>{config.title}</h1>
-          <p className="muted">{config.description}</p>
         </div>
         <Link className="button primary" href={"/" + catalog + "/nuevo"}>
           <Plus size={18} />
@@ -148,71 +148,86 @@ export default async function CatalogPage({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={String(row.id)}>
-                  <td data-label="Nombre">
-                    <strong>{String(row.name)}</strong>
-                  </td>
-                  <td data-label="Detalle">
-                    {catalog === "clientes" ? (
-                      String(row.phone ?? row.email ?? "Sin contacto")
-                    ) : catalog === "categorias" ? (
-                      String(row.description ?? "Sin descripción")
-                    ) : catalog === "materiales" ? (
-                      <>
-                        {row.code} · {row.unit}
-                        <br />
-                        Mínimo: {row.min_stock}
-                      </>
-                    ) : (
-                      <>
-                        {row.sku}
-                        <br />
-                        {money(row.base_price)}
-                      </>
-                    )}
-                  </td>
-                  {catalog === "materiales" && actor.role === "admin" && (
-                    <td data-label="Costo unitario">
-                      {costs[String(row.id)] ? (
+              {rows.map((row) => {
+                const status = (
+                  <span className="status-pill" data-inactive={!row.is_active}>
+                    {row.is_active ? "Activo" : "Inactivo"}
+                  </span>
+                );
+                const contact = String(row.phone ?? row.email ?? "Sin contacto");
+                return (
+                  <CollapsibleRow
+                    key={String(row.id)}
+                    label={`Detalles de ${row.name}`}
+                    title={String(row.name)}
+                    badge={status}
+                    subtitle={
+                      catalog === "clientes" ? contact
+                      : catalog === "materiales" ? <>{row.code} · {row.unit} · Mínimo {row.min_stock}</>
+                      : catalog === "productos" ? <>{row.sku} · {money(row.base_price)}</>
+                      : undefined
+                    }
+                  >
+                    <td data-label="Nombre" data-summary>
+                      <strong>{String(row.name)}</strong>
+                    </td>
+                    <td data-label="Detalle" data-summary={catalog === "categorias" ? undefined : true}>
+                      {catalog === "clientes" ? (
+                        contact
+                      ) : catalog === "categorias" ? (
+                        String(row.description ?? "Sin descripción")
+                      ) : catalog === "materiales" ? (
                         <>
-                          {money(
-                            costs[String(row.id)].amount,
-                            costs[String(row.id)].currency,
-                          )}
-                          {costs[String(row.id)].currency === "USD" && (
-                            <small>
-                              {rate
-                                ? "Equivalente: " +
-                                  money(
-                                    costs[String(row.id)].amount *
-                                      Number(rate.sell_rate),
-                                  )
-                                : "Conversión pendiente de tasa"}
-                            </small>
-                          )}
+                          {row.code} · {row.unit}
+                          <br />
+                          Mínimo: {row.min_stock}
                         </>
                       ) : (
-                        "Pendiente"
+                        <>
+                          {row.sku}
+                          <br />
+                          {money(row.base_price)}
+                        </>
                       )}
                     </td>
-                  )}
-                  <td data-label="Estado">
-                    <span className="status-pill">
-                      {row.is_active ? "Activo" : "Inactivo"}
-                    </span>
-                  </td>
-                  <td>
-                    {catalog==="clientes" && row.is_active && <Link className="text-link" href={`/pedidos/nuevo?client=${row.id}`}>Nuevo pedido</Link>}
-                    <Link
-                      className="button secondary"
-                      href={"/" + catalog + "/" + row.id}
-                    >
-                      Ver / editar <ArrowRight size={16} />
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+                    {catalog === "materiales" && actor.role === "admin" && (
+                      <td data-label="Costo unitario">
+                        {costs[String(row.id)] ? (
+                          <>
+                            {money(
+                              costs[String(row.id)].amount,
+                              costs[String(row.id)].currency,
+                            )}
+                            {costs[String(row.id)].currency === "USD" && (
+                              <small>
+                                {rate
+                                  ? "Equivalente: " +
+                                    money(
+                                      costs[String(row.id)].amount *
+                                        Number(rate.sell_rate),
+                                    )
+                                  : "Conversión pendiente de tasa"}
+                              </small>
+                            )}
+                          </>
+                        ) : (
+                          "Pendiente"
+                        )}
+                      </td>
+                    )}
+                    <td data-label="Estado" data-summary>{status}</td>
+                    <td>
+                      {catalog==="clientes" && row.is_active && <Link className="text-link" href={`/pedidos/nuevo?client=${row.id}`}>Nuevo pedido</Link>}
+                      <Link
+                        className="button secondary"
+                        href={"/" + catalog + "/" + row.id}
+                      >
+                        Ver / editar <ArrowRight size={16} />
+                      </Link>
+                    </td>
+                  </CollapsibleRow>
+                );
+              })}
             </tbody>
           </table>
         </div>

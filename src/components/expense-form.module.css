@@ -80,3 +80,7 @@
   }
   .fields button { justify-self: start; }
 }
+
+.tools {display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.tools :global(.button) {padding:9px 14px; font-size:14px; flex:1 1 auto;}
+@media(min-width:768px) { .tools :global(.button) {flex:none;} }

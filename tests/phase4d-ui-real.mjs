@@ -21,7 +21,18 @@ try{
   await ok('shipment_operate',{request_id:randomUUID(),operation:'finance',target:s.id,expected_revision:s.revision,payload:{paid_by:'customer_direct',cost_crc:'8357.21',reason:prefix}});
   for(const width of [320,375,768,1024,1440]){
    await p.setViewportSize({width,height:900});await p.emulateMedia({reducedMotion:'reduce'});await p.goto(`${base}/envios?order=${order}`);await p.waitForLoadState('networkidle');
-   if(role==='admin'){await p.getByText('Corregir datos históricos',{exact:true}).click();await p.getByText('Vincular, sustituir o desvincular gasto',{exact:true}).click();await p.getByText('Registrar o corregir costo efectivo',{exact:true}).click();}
+   if(role==='admin'){
+     await p.getByText('Administración del envío',{exact:true}).click();
+     await p.getByText('Costo del envío',{exact:true}).click();
+     for(const name of ['Corregir datos históricos','Avanzar con fecha histórica','Vincular, sustituir o desvincular gasto','Registrar o corregir costo efectivo']){
+       await p.getByRole('button',{name,exact:true}).click();
+       const modal=p.getByRole('dialog',{name,exact:true});
+       await expect(modal).toBeVisible();
+       check(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1),role+' '+width+' '+name+' responsive');
+       await modal.getByRole('button',{name:'Cerrar ventana'}).click();
+       await expect(modal).toBeHidden();
+     }
+   }
    check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),role+' '+width+' sin overflow');
    check((await p.getByRole('button',{name:'Preparar',exact:true}).boundingBox()).height>=43,role+' '+width+' control táctil');
    check(await p.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),role+' '+width+' reduced-motion');
@@ -32,7 +43,9 @@ try{
   const o=await admin.client.from('orders').select('production_status').eq('id',order).single();check(o.data.production_status==='ready',role+' entrega no cambia pedido');
   if(role==='member')check(!payloads.includes('8357.21')&&!payloads.includes('cost_crc'),role+' RSC sin costos');
   if(role==='admin'){
+   await p.getByText('Administración del envío',{exact:true}).click();
    await p.getByRole('button',{name:'Retroceder',exact:true}).click();await p.locator('.swal2-textarea').fill(prefix);await p.locator('.swal2-confirm').click();await expect.poll(async()=>(await read()).status).toBe('shipped');check(true,'Retroceso Admin UI motivado');
+   await p.getByText('Administración del envío',{exact:true}).click();
    await p.getByRole('button',{name:'Cancelar envío',exact:true}).click();await p.locator('.swal2-textarea').fill(prefix);await p.locator('.swal2-confirm').click();await expect.poll(async()=>(await read()).status).toBe('cancelled');check(Boolean((await read()).shipped_at),'Cancelación UI conserva despacho');
   }
   await p.goto(`${base}/envios`);await p.waitForLoadState('networkidle');check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),role+' listado responsive');

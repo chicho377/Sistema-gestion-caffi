@@ -42,7 +42,14 @@ for (const [width, role] of [[320, "member"], [768, "member"], [1440, "admin"]] 
     const button = (name: string) => main.getByRole("button", {name, exact: true});
 
     await expect(picker.locator("option").nth(1)).toHaveText(/^Bufanda de flores · María López · PED-2026-00123/);
-    await main.getByRole("link", {name: /Bufanda de flores/}).click();
+    await picker.click();
+    const choices=page.getByRole("dialog",{name:"Pedido para control de horas"});
+    await expect(choices.getByRole("option",{name:/Bufanda de flores/})).toBeVisible();
+    await checkLayout(page,"selector");
+    await choices.getByRole("searchbox").fill("bufanda maria");
+    await expect(choices.getByRole("option")).toHaveCount(1);
+    await choices.getByRole("searchbox").press("Enter");
+    await expect(choices).toBeHidden();
     await expect(main.getByRole("heading", {name: first})).toBeVisible();
     await main.getByLabel("Actividad", {exact: true}).first().fill("Flecos");
     await button("Iniciar").click();

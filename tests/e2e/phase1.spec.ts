@@ -74,7 +74,7 @@ for (const width of widths) {
     await expect(chartPanels).toHaveCount(4);
     const firstChart = await chartPanels.nth(0).boundingBox();
     const nextChart = await chartPanels.nth(width < 768 ? 1 : 2).boundingBox();
-    expect(nextChart!.y - (firstChart!.y + firstChart!.height)).toBeGreaterThanOrEqual(23);
+    expect(nextChart!.y - (firstChart!.y + firstChart!.height)).toBeGreaterThanOrEqual(width < 768 ? 11 : 23);
     await page.screenshot({
       path: `test-results/dashboard-${width}.png`,
       fullPage: true,
@@ -95,6 +95,14 @@ for (const width of widths) {
       page.getByRole("heading", { name: "Personas de tu equipo" }),
     ).toBeVisible();
     await noOverflow(page);
+    const access = page.getByRole("button",{name:/^Acceso de /}).first();
+    await expect(access).toHaveAttribute("aria-expanded","false");
+    await access.click();
+    await expect(access).toHaveAttribute("aria-expanded","true");
+    await noOverflow(page);
+    await access.click();
+    await page.screenshot({path:"test-results/users-compact-"+width+".png"});
+    await page.getByRole("button",{name:"Invitar persona"}).click();
     await page.getByLabel("Nombre", { exact: true }).fill("Persona invitada");
     await page.getByLabel("Correo electrónico").fill("new@example.test");
     await page.getByRole("button", { name: "Enviar invitación" }).click();
@@ -105,6 +113,8 @@ for (const width of widths) {
         })
         .first(),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page
       .getByRole("button", { name: "Cerrar sesión", exact: true })
       .first()
@@ -161,13 +171,14 @@ test("Contraseñas distintas, confirmación de cambios y movimiento reducido", a
   await expect(page.locator("main [role=alert]")).toContainText("coincidir");
   await login(page);
   await page.goto("/usuarios");
+  await page.getByRole("button",{name:/^Acceso de /}).last().click();
   await page.getByRole("button", { name: "Guardar acceso" }).last().click();
   await expect(page.getByRole("dialog")).toContainText("¿Actualizar acceso?");
   await page.getByRole("button", { name: "Volver", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(
     await page
-      .getByRole("button", { name: "Enviar invitación" })
+      .getByRole("button", { name: "Invitar persona" })
       .evaluate((el) => getComputedStyle(el).transitionDuration),
   ).toBe("0s");
 });
