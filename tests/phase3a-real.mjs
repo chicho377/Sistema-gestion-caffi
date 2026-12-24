@@ -29,6 +29,11 @@ async function session(email){
  const value={client:api,authClient:client,context,page:await context.newPage(),id:identity.id};sessions.push(value);return value;
 }
 const go=async(who,path)=>{stage=path;await who.page.goto('http://localhost:3000'+path);await who.page.waitForLoadState('networkidle');};
+async function openDraft() {
+ await go(member,'/pedidos/'+orderId);
+ const edit=member.page.getByText('Editar cotización',{exact:true});
+ if(await edit.count()) await edit.click();
+}
 const header=async(id)=>{const {data,error}=await admin.client.from('quotes_read').select('*').eq('id',id).single();if(error)throw Error('No se pudo leer cotización');return data;};
 async function payload(id){const o=await header(id);const {data:rows}=await admin.client.from('quote_items_read').select('*').eq('order_id',id).order('created_at');return {client_id:o.client_id,order_date:o.order_date,requested_delivery_date:o.requested_delivery_date,notes:o.notes,discount_amount:o.discount_amount,items:rows.map(r=>({id:r.id,product_id:r.product_id,product_name_snapshot:r.product_name_snapshot,description_snapshot:r.description_snapshot,quantity:String(r.quantity),unit_price:r.unit_price,discount_amount:r.discount_amount,customization:r.customization,notes:r.notes,is_active:r.is_active}))};}
 try{
@@ -39,6 +44,7 @@ try{
  const c=await admin.client.from('clients').insert({name:prefix,phone:'83639663'}).select('id').single();if(c.error)throw Error('Cliente de prueba');clientId=c.data.id;
  const p=await admin.client.from('products').insert({sku:prefix,name:prefix+' producto',description:'Snapshot original',base_price:12.5}).select('id').single();if(p.error)throw Error('Producto de prueba');productId=p.data.id;
  await go(member,'/pedidos/nuevo');
+ await member.page.getByRole('radio',{name:'Retiro'}).check();
  await member.page.locator('select[name=client_id]').selectOption(clientId);
  await member.page.getByLabel('Producto de catálogo').selectOption(productId);
  await member.page.getByRole('button',{name:'Agregar pieza'}).click();
@@ -55,6 +61,7 @@ try{
  await member.page.getByRole('button',{name:'Guardar cotización'}).click();
  await expect(member.page).toHaveURL(/\/pedidos\/[a-f0-9-]{36}$/,{timeout:20000});orderId=member.page.url().split('/').at(-1);createdOrders.push(orderId);
  let o=await header(orderId);ok(o.total==='24.00'&&o.production_status==='quote'&&o.order_number===null&&o.confirmed_at===null&&o.delivered_at===null,'UI real: creación catálogo + personalizada, total 24.00, sin confirmación');
+ await member.page.getByText('Editar cotización',{exact:true}).click();
  await member.page.locator('textarea[name=notes]').fill(prefix+' editado');await member.page.getByRole('button',{name:'Guardar cotización'}).click();await expect(member.page.getByText('Cotización guardada').first()).toBeVisible();
  await expect.poll(async()=>(await header(orderId)).notes).toBe(prefix+' editado');
  ok(true,'Edición UI persistida en DEV');
@@ -71,7 +78,7 @@ try{
  console.log('Concurrencia códigos:',race.map(r=>r.error?.code??'OK'));
  ok(race.filter(r=>!r.error).length===1&&race.filter(r=>r.error?.code==='PT409'&&r.status===409).length===1,'Concurrencia real: una edición gana y otra recibe conflicto');
  // Formulario real obsoleto: preservar borrador local, sin sobrescribir al ganador.
- await go(member,'/pedidos/'+orderId);
+ await openDraft();
  const draft=prefix+' borrador que debe conservarse';
  await member.page.locator('textarea[name=notes]').fill(draft);
  const draftPrice=member.page.locator('fieldset.quote-line').filter({has:member.page.locator('input[value="Personalizada '+prefix+'"]')}).getByLabel(/^Precio línea /);
@@ -88,7 +95,7 @@ try{
  o=await header(orderId);
  ok(o.notes===prefix+' ganador'&&o.total==='24.00','409 conserva borrador UI y no altera al ganador ni totales');
  // Fallo de red inducido solo en POST: no es una caída real del proveedor.
- await go(member,'/pedidos/'+orderId);
+ await openDraft();
  await member.page.locator('textarea[name=notes]').fill(draft+' red');
  const networkFault=async route=>route.request().method()==='POST'?route.abort('failed'):route.continue();
  await member.page.route('**/pedidos/'+orderId,networkFault);
@@ -105,7 +112,7 @@ try{
  await go(admin,'/pedidos/'+orderId);await expect(admin.page.getByRole('heading',{name:'Cotización',exact:true})).toBeVisible();ok(true,'Administrador consulta detalle en UI real');
  await admin.client.from('products').update({name:prefix+' cambiado',sku:prefix+'-EDIT',description:'Descripción cambiada',base_price:99,is_active:false}).eq('id',productId);
  await admin.client.from('clients').update({is_active:false}).eq('id',clientId);
- await go(member,'/pedidos/'+orderId);
+ await openDraft();
  const catalogLine=member.page.locator('fieldset.quote-line').filter({has:member.page.locator('input[value="'+prefix+' producto"]')});
  await expect(catalogLine.locator('textarea[readonly]')).toHaveValue('Snapshot original');
  await member.page.getByRole('button',{name:'Guardar cotización'}).click();
@@ -113,6 +120,7 @@ try{
  const snapshot=(await member.client.from('quote_items_read').select('*').eq('order_id',orderId).eq('product_id',productId).single()).data;
  ok(snapshot?.product_sku_snapshot===prefix&&snapshot.product_name_snapshot===prefix+' producto'&&snapshot.description_snapshot==='Snapshot original'&&cents(snapshot.unit_price)===1250n,'Snapshots SKU/nombre/descripción/precio preservados tras cambiar catálogo');
  ok(true,'Cliente/producto inactivos conservan pedido y snapshots editables');
+ await openDraft();
  await catalogLine.getByRole('button',{name:/Quitar pieza/}).click();await member.page.getByLabel('Descuento general CRC').fill('0');await member.page.getByRole('button',{name:'Guardar cotización'}).click();
  await expect.poll(async()=>(await header(orderId)).total).toBe('0.10');ok(true,'Desactivación de línea conserva fila y recalcula total');
  await member.page.locator('summary').filter({hasText:'Fotos y referencias'}).click();
@@ -148,7 +156,7 @@ try{
  ok(files.length===2&&files.filter(f=>f.is_active).length===1&&(await member.context.request.get('http://localhost:3000/api/order-file/'+first.id)).status()===200,'Reemplazo conserva metadato y bytes anteriores mediante endpoint autorizado');
  await mkdir('test-results',{recursive:true});
  for(const width of [320,375,768,1024,1440]){
- await member.page.setViewportSize({width,height:950});await go(member,'/pedidos/'+orderId);await expect(member.page.getByRole('heading',{name:'Cotización',exact:true})).toBeVisible();
+ await member.page.setViewportSize({width,height:950});await openDraft();await expect(member.page.getByRole('heading',{name:'Cotización',exact:true})).toBeVisible();
  ok(await member.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Detalle responsive real '+width);
  ok(await member.page.locator('.quote-form input,.quote-form select,.quote-form textarea,.quote-form button').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().width>0).every(n=>n.getBoundingClientRect().height>=43)),'Controles de edición táctiles '+width);
  await member.page.locator('textarea[name=notes]').fill(prefix+' edición '+width);
@@ -166,7 +174,7 @@ try{
  ok((await member.context.request.get('http://localhost:3000/api/order-file/'+first.id)).status()===401,'Inactivo pierde descarga');
  await go(member,'/pedidos');await expect(member.page).toHaveURL(/login/);
  await admin.client.from('profiles').update({status:'active'}).eq('id',member.id);inactive=false;
- await go(member,'/pedidos/'+orderId);
+ await openDraft();
  await member.page.getByRole('button',{name:'Cancelar cotización',exact:true}).click();await member.page.getByRole('textbox',{name:'Motivo obligatorio'}).fill('Prueba real completada, se conserva evidencia');await member.page.locator('.swal2-confirm').click();
  await expect(member.page.getByRole('heading',{name:'Cotización cancelada'})).toBeVisible();
  await expect(member.page.getByRole('button',{name:'Guardar cotización'})).toHaveCount(0);await expect(member.page.getByRole('button',{name:'Guardar referencia'})).toHaveCount(0);

@@ -1,6 +1,7 @@
 // Only imported by the local HTTP fixture. Standalone timer data is opt-in.
 const order = {
   id: "76000100-0000-4000-8000-000000000001",
+  order_name: "Bufanda de flores",
   order_number: "PED-2026-00123",
   client_name: "María López",
   client_snapshot: { name: "María López" },
@@ -9,8 +10,22 @@ const order = {
 };
 const line = {
   id: "76000100-0000-4000-8000-000000000002",
+  order_id: order.id,
   product_name_snapshot: "Bufanda de flores",
   is_active: true,
+};
+const anotherOrder = {
+  ...order,
+  id: "76000100-0000-4000-8000-000000000003",
+  order_name: "Manta de estrellas",
+  order_number: "PED-2026-00124",
+  requested_delivery_date: "2026-12-06",
+};
+const anotherLine = {
+  ...line,
+  id: "76000100-0000-4000-8000-000000000004",
+  order_id: anotherOrder.id,
+  product_name_snapshot: anotherOrder.order_name,
 };
 let options = {};
 let sessions = [];
@@ -41,8 +56,10 @@ export const timerFixture = {
     if (!url.pathname.endsWith("/work_operate")) return false;
     const { target, operation, payload } = body;
     const session = sessions.find((s) => s.id === target);
-    const busy = sessions.some((s) => s.user_id === actor.id && s.status !== "finished");
-    if (operation === "start" && options.can_start && !session && !busy) {
+    const open = sessions.filter((s) => s.user_id === actor.id && s.status !== "finished");
+    const running = open.some((s) => s.status === "running");
+    const duplicate = open.some((s) => s.order_id === payload.order_id);
+    if (operation === "start" && options.can_start && !session && !running && !duplicate) {
       sessions.unshift({
         id: target,
         ...payload,
@@ -56,6 +73,7 @@ export const timerFixture = {
         pauses: [],
       });
     } else if (session && session.revision === body.expected_revision && session.user_id === actor.id &&
+        !(operation === "resume" && running) &&
         (session.status === "running" ? ["pause", "finish"] : session.status === "paused" ? ["resume", "finish"] : []).includes(operation)) {
       session.revision++;
       session.status = { pause: "paused", resume: "running", finish: "finished" }[operation];
@@ -78,11 +96,12 @@ export const timerFixture = {
     } else if (table === "work_sessions" && actor.role === "admin") {
       reply(200, sessions.filter((s) => s.status !== "finished"));
     } else if (options.standalone && table === "quotes_read") {
-      const found = !url.searchParams.has("id") || url.searchParams.get("id") === "eq." + order.id;
-      const rows = found ? [order] : [];
+      const rows = (options.multiple ? [order, anotherOrder] : [order]).filter((item) =>
+        !url.searchParams.has("id") || url.searchParams.get("id") === "eq." + item.id);
       reply(200, req.headers.accept?.includes("vnd.pgrst.object") ? rows[0] : rows);
     } else if (options.standalone && table === "quote_items_read") {
-      reply(200, [line]);
+      reply(200, (options.multiple ? [line, anotherLine] : [line]).filter((item) =>
+        !url.searchParams.has("order_id") || url.searchParams.get("order_id") === "eq." + item.order_id));
     } else return false;
     return true;
   },

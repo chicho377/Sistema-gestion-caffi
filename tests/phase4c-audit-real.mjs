@@ -36,7 +36,15 @@ try{
  }
  const sid=randomUUID();owned.push(sid);await replay(member,member2,await args('start',sid,{order_id:a.id}),'Play');
  await replay(member,member2,await args('pause',sid),'Pausa');
- check((await call(member,await args('start',randomUUID(),{order_id:b.id}))).error?.code==='PT409','Play mientras paused rechazado');
+ check((await call(member,await args('start',randomUUID(),{order_id:a.id}))).error?.code==='PT409','No duplicar el pedido pausado');
+ const second=await start(member,b);
+ check((await call(member,await args('resume',sid))).error?.code==='PT409','No reanudar A mientras corre B');
+ await op(member,'pause',second);
+ const resumes=await Promise.all([args('resume',sid),args('resume',second)]);
+ const resumeRace=await Promise.all([call(member,resumes[0]),call(member2,resumes[1])]);
+ check(resumeRace.filter(r=>!r.error).length===1&&resumeRace.filter(r=>r.error?.code==='PT409').length===1,'Solo una reanudación concurrente entre dos pedidos pausados');
+ if(!resumeRace[0].error)await op(member,'pause',sid);
+ await op(member,'finish',second);
  await replay(member,member2,await args('resume',sid),'Reanudar');
  await replay(member,member2,await args('finish',sid),'Finalizar');
  const rate=await one('work_session_rates_read',sid,'work_session_id');await ok(setRate('852.63'));

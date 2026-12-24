@@ -8,7 +8,7 @@ import {toast} from 'sonner';
 import {operateShipment} from '@/features/shipping/actions';
 import {deliveryTypes,shipmentStates,type Shipment,type ShippingFinance,type ShippingOperation} from '@/features/shipping/types';
 import {money} from '@/features/orders/domain';
-type Order={id:string;order_number:string|null;production_status:string};
+type Order={id:string;order_number:string|null;production_status:string;quoted_delivery_type:Shipment['delivery_type']|null};
 const local=(v:string|null)=>v?new Date(new Date(v).getTime()-21600000).toISOString().slice(0,23):'';
 const display=(v:string|null)=>v?new Intl.DateTimeFormat('es-CR',{timeZone:'America/Costa_Rica',dateStyle:'medium',timeStyle:'short',hourCycle:'h23'}).format(new Date(v)):'Sin registrar';
 export function ShipmentPanel({order,shipment,finance,admin,expenses}:{order:Order;shipment:Shipment|null;finance:ShippingFinance|null;admin:boolean;expenses:{id:string;description:string;amount_crc:string}[]}){
@@ -16,6 +16,7 @@ export function ShipmentPanel({order,shipment,finance,admin,expenses}:{order:Ord
  const target=useRef(shipment?.id??null),request=useRef<{signature:string;id:string}|null>(null);
  const cancelled=shipment?.status==='cancelled',ordinary=order.production_status!=='cancelled';
  const editable=!shipment||['pending','preparing'].includes(shipment.status);
+ const proposedType=shipment ? null : order.quoted_delivery_type;
  async function run(op:ShippingOperation,payload:Record<string,unknown>,critical=false){
   if(critical){const r=await Swal.fire({title:op==='cancel'?'Cancelar envío':op==='back'?'Retroceder un paso':'Confirmar operación',text:op==='cancel'?'El envío será terminal. Se conservarán sus datos y no se creará otro para este pedido.':'Se conservará el cambio en auditoría.',showCancelButton:true,confirmButtonText:'Confirmar',cancelButtonText:'Volver',confirmButtonColor:'#A70459'});if(!r.isConfirmed)return;}
   target.current??=crypto.randomUUID();const signature=JSON.stringify([op,target.current,shipment?.revision??null,payload]);if(request.current?.signature!==signature)request.current={signature,id:crypto.randomUUID()};const id=request.current.id;
@@ -32,7 +33,13 @@ export function ShipmentPanel({order,shipment,finance,admin,expenses}:{order:Ord
  {shipment.status==='delivered'&&order.production_status==='ready'&&<Link className="button secondary" href={`/pedidos/${order.id}`}>Ir al pedido para entregarlo explícitamente</Link>}</div></>}
  {!ordinary&&!cancelled&&<p className="message">Pedido cancelado: únicamente correcciones administrativas autorizadas.</p>}
  {(editable&&ordinary&&!cancelled)&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const p:Record<string,unknown>=Object.fromEntries(['delivery_type','delivery_address','courier','tracking_number','notes'].map(k=>[k,String(f.get(k)??'')]));if(!shipment){p.order_id=order.id;if(!p.delivery_address)delete p.delivery_address;}void run(shipment?'edit':'create',p);}}>
- <fieldset className="quote-fields" disabled={pending||conflict}><label>Tipo de entrega<select name="delivery_type" defaultValue={shipment?.delivery_type??'pickup'}>{Object.entries(deliveryTypes).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+ <fieldset className="quote-fields" disabled={pending||conflict}>
+   <label>Tipo de entrega
+     <select name="delivery_type" defaultValue={shipment?.delivery_type??proposedType??'pickup'}>
+       {Object.entries(deliveryTypes).map(([v,label])=><option key={v} value={v}>{label}</option>)}
+     </select>
+     {proposedType&&<small>Según la cotización · {deliveryTypes[proposedType]}</small>}
+   </label>
  <label>Dirección de entrega<textarea name="delivery_address" maxLength={3000} defaultValue={shipment?.delivery_address??''}/><small>Al crear, dejar vacío copia y conserva la dirección actual del cliente. Obligatoria antes del despacho.</small></label>
  <label>Transportista<input name="courier" maxLength={300} defaultValue={shipment?.courier??''}/></label><label>Guía (opcional)<input name="tracking_number" maxLength={300} defaultValue={shipment?.tracking_number??''}/></label><label>Notas<textarea name="notes" maxLength={3000} defaultValue={shipment?.notes??''}/></label><button className="button primary"><Save size={18}/>{shipment?'Guardar datos':'Crear envío'}</button></fieldset></form>}
  {shipment&&!editable&&<><p>Dirección: {shipment.delivery_address||'No requerida'}</p><p>Transportista: {shipment.courier||'Sin transportista externo'}</p><p>Guía: {shipment.tracking_number||'Sin guía'}</p><p>{shipment.notes}</p></>}

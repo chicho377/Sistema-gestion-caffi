@@ -150,6 +150,7 @@ p {
   border: 2px solid var(--color-primary);
   border-radius: 12px;
 }
+.skip-link:not(:focus) { clip-path: inset(50%); }
 .skip-link:focus {
   top: 16px;
 }

@@ -48,12 +48,20 @@ export function deliveryAlert(date: string, status: string, today = businessDate
   return null;
 }
 export type QuoteLine = {
+  size_cm?: string | null;
   id: string; product_id: string | null; product_name_snapshot: string;
   product_sku_snapshot?: string | null; description_snapshot: string;
   quantity: string; unit_price: string; discount_amount: string;
   customization: string; notes: string; is_active: boolean;
 };
+export const deliveryNames = {pickup:"Retiro", personal_delivery:"Entrega personal", shipping:"Envío"} as const;
+export type DeliveryType = keyof typeof deliveryNames;
+export function orderLabel(row: {order_name?:string|null; client_name?:string|null; order_number?:string|null; id?:string}) {
+  const parts = [row.order_name?.trim(), row.client_name?.trim(), row.order_number].filter(Boolean);
+  return [...new Set(parts)].join(" · ") || (row.id ? "Pedido " + row.id.slice(0, 8) : "Pedido");
+}
 export type Quote = {
+  order_name?: string | null; quoted_delivery_type?: DeliveryType | null; delivery_item_id?: string | null;
   id: string; client_id: string; client_snapshot: { name: string; phone?: string; email?: string };
   order_date: string; requested_delivery_date: string; production_status: "quote" | "confirmed" | "in_production" | "ready" | "delivered" | "cancelled";
   order_number?: string | null; confirmed_at?: string | null; delivered_at?: string | null; deposit_required_amount?: string | null; deposit_percentage_applied?: string | null;
@@ -63,10 +71,12 @@ export type Quote = {
 export type QuoteFile = { id: string; caption: string; is_active: boolean; created_at: string; replaces_id: string | null };
 export type ClientOption = { id: string; name: string; is_active: boolean };
 export type ProductOption = { id: string; name: string; sku: string; description: string | null; base_price: string; is_active: boolean };
-export type QuotePayload = { client_id: string; order_date: string; requested_delivery_date: string; discount_amount: string; notes: string; items: QuoteLine[] };
+export type QuotePayload = { order_name:string; quoted_delivery_type:DeliveryType|null; delivery_item_id:string|null; client_id: string; order_date: string; requested_delivery_date: string; discount_amount: string; notes: string; items: QuoteLine[] };
 export function totals(items: QuoteLine[], discount: string) {
   let subtotal = BigInt(0);
   const lines = items.map((item) => {
+    if (item.size_cm && (item.size_cm.length > 100 || !/^\d+(\.\d+)?$/.test(item.size_cm) || !/[1-9]/.test(item.size_cm)))
+      throw new Error("El tamaño debe ser mayor que cero. Escribe solo la medida en centímetros.");
     const base = BigInt(quantity(item.quantity)) * cents(item.unit_price);
     const reduction = cents(item.discount_amount);
     if (reduction > base) throw new Error("El descuento de una línea supera su importe.");
@@ -77,6 +87,9 @@ export function totals(items: QuoteLine[], discount: string) {
   const general = cents(discount);
   if (general > subtotal) throw new Error("El descuento general supera el subtotal.");
   return { subtotal: decimal(subtotal), total: decimal(subtotal - general), lines };
+}
+export function pieceLabel(piece: { product_name_snapshot: string; size_cm?: string | null }) {
+  return piece.product_name_snapshot + (piece.size_cm ? " · " + piece.size_cm.replace(".", ",") + " cm" : "");
 }
 
 export const orderStates = { quote: "Cotización", confirmed: "Confirmado", in_production: "En producción", ready: "Listo", delivered: "Entregado", cancelled: "Cancelado" } as const;

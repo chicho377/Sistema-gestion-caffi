@@ -16,6 +16,12 @@ for (const width of [320,375,768,1024,1440]) {
   await page.getByLabel("Nombre línea 1",{exact:true}).fill("Osito personalizado");
   await page.getByLabel("Precio línea 1",{exact:true}).fill("12.50");
   await page.getByLabel("Cantidad línea 1",{exact:true}).fill("2");
+  const cm=page.getByLabel("Tamaño en centímetros línea 1");
+  await cm.fill("0");
+  await expect(page.getByRole("button",{name:"Guardar cotización"})).toBeDisabled();
+  await cm.fill("5");
+  await expect(page.getByText(/Osito personalizado · 5 cm/)).toBeVisible();
+  await cm.fill("15");
   await expect(page.getByText("₡25,00",{exact:true}).first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.getByLabel("Precio línea 1",{exact:true}).fill("0.125");

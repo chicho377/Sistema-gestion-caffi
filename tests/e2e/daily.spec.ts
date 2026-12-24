@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const fixture = "http://127.0.0.1:54329/test";
 const customer = "Sofía Marín";
 const piece = "Conejito de algodón";
+const sized = piece + " · 15,5 cm";
 const activity = "Bordado de ojos";
 const orderNumber = /PED-\d{4}-00001/;
 
@@ -48,10 +49,20 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     const main = page.getByRole("main");
     await expect(main.getByText("Sin entregas pendientes")).toBeVisible();
     await main.getByRole("link", { name: "Nuevo pedido", exact: true }).click();
+    await page.getByLabel("Nombre del pedido").fill("Regalo para Ana");
+    await main.getByRole("radio", {name:"Envío"}).check();
+    await main.getByLabel("Cobrar entrega al cliente").check();
+    await main.getByLabel("Importe de entrega (CRC)").fill("1800");
+    await expect(main.locator("dd strong")).toHaveText("₡1.800,00");
+    await main.getByRole("radio", {name:"Retiro"}).check();
+    await expect(main.locator("dd strong")).toHaveText("₡0,00");
+    await main.getByRole("radio", {name:"Envío"}).check();
+    await main.getByLabel("Cobrar entrega al cliente").check();
     await page.getByRole("button", { name: "Agregar pieza" }).click();
     const name = page.getByLabel("Nombre línea 1", { exact: true });
     await name.fill(piece);
-    await page.getByLabel("Precio línea 1", { exact: true }).fill("12500");
+    await page.getByLabel("Tamaño en centímetros línea 1").fill("15,5");
+    await page.getByLabel("Precio línea 1", { exact: true }).fill("11600");
     await page.getByRole("button", { name: "Sumar una unidad a la línea 1" }).click();
     await page.getByRole("button", { name: "Nuevo cliente" }).click();
     const dialog = page.getByRole("dialog", { name: "Nuevo cliente" });
@@ -67,10 +78,11 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await capture(page, "nuevo");
 
     await page.getByRole("button", { name: "Guardar cotización" }).click();
-    await expect(page.getByRole("heading", { name: "Cotización", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Regalo para Ana", exact: true })).toBeVisible();
     await expect(main.getByRole("link", { name: customer })).toBeVisible();
-    await expect(main.locator("header").getByText("2 × " + piece, { exact: true })).toBeVisible();
+    await expect(main.locator("header").getByText("2 × " + sized, { exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: "Registrar pago" })).toHaveCount(0);
+    await expect(main.locator("header")).toContainText("₡1.800,00");
     const id = new URL(page.url()).pathname.split("/").at(-1)!;
     await confirm(page, "Confirmar pedido");
     await expect(page.getByRole("heading", { name: orderNumber })).toBeVisible();
@@ -87,7 +99,7 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await capture(page, "produccion");
 
     await main.getByText("Producto o actividad opcional").click();
-    await main.getByRole("combobox", { name: "Producto", exact: true }).selectOption({ label: piece });
+    await main.getByRole("combobox", { name: "Producto", exact: true }).selectOption({ label: sized });
     await main.getByLabel("Actividad", { exact: true }).fill(activity);
     await main.getByRole("button", { name: "Iniciar", exact: true }).click();
     const indicator = page.getByRole("complementary", { name: "Tu cronómetro" });
@@ -118,7 +130,7 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await expect(indicator).toHaveCount(0);
     const row = main.locator("tbody tr").filter({ hasText: activity });
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText(piece);
+    await expect(row).toContainText(sized);
     await expect(row).toContainText("Finalizada");
     await expect(row).toContainText("Pausas (1)");
     await expect(main.getByTestId("work-total")).not.toContainText("0:00:00");
@@ -129,17 +141,22 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await main.getByRole("link", { name: "Volver al pedido" }).click();
     await expect(main.getByRole("heading", { name: orderNumber })).toBeVisible();
     await expect(main.getByText("Pagos registrados (1)")).toBeVisible();
+    await main.getByRole("link",{name:"Envío o retiro"}).click();
+    await expect(main.locator("select[name=delivery_type]")).toHaveValue("shipping");
+    await expect(main.getByText(/Según la cotización/)).toBeVisible();
+    await main.getByRole("link",{name:/Volver al pedido · Regalo para Ana/}).click();
     await main.getByRole("link", { name: role === "admin" ? "Gastos del pedido" : "Mis gastos", exact: true }).click();
     await expect(page).toHaveURL("/gastos?order=" + id);
     await main.getByRole("link", { name: "Registrar gasto" }).click();
     await expect(page).toHaveURL("/gastos/nuevo?order=" + id);
     await expect(main.locator("select[name=order_id]")).toHaveValue(id);
-    await main.locator("select[name=order_item_id]").selectOption({ label: piece });
+    await main.locator("select[name=order_item_id]").selectOption({ label: sized });
     await capture(page, "gasto");
     await main.getByRole("link", { name: /Volver a (mis )?gastos del pedido/ }).click();
     await expect(page).toHaveURL("/gastos?order=" + id);
     await openSection(page, "Inicio");
     const agenda = main.getByRole("link", { name: new RegExp(customer) });
+    await expect(agenda).toContainText("Regalo para Ana");
     await expect(agenda).toContainText(orderNumber);
     await expect(agenda).toContainText("En producción");
     await expect(agenda).toContainText("Entrega próxima");

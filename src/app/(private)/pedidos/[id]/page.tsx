@@ -6,7 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/features/catalog/schema";
 import { QuoteForm, CancelQuoteButton, QuoteFiles } from "@/components/quote-form";
-import { businessDate, type Quote, type QuoteLine, type ClientOption, type ProductOption, type QuoteFile } from "@/features/orders/domain";
+import { deliveryNames, money, businessDate, pieceLabel, type Quote, type QuoteLine, type ClientOption, type ProductOption, type QuoteFile } from "@/features/orders/domain";
 import { OrderHistory, OrderOperations } from "@/components/order-operations";
 import { OrderTimer } from "@/components/work-timer";
 import styles from "./detail.module.css";
@@ -78,20 +78,22 @@ export default async function QuotePage({ params, searchParams }: {
       <header className={styles.header}>
         {back}
         <h1>Nuevo pedido</h1>
-        <p className="muted">Guarda una cotización y confírmala cuando el cliente acepte.</p>
+
       </header>
       {form}
     </>
   );
 
   const state = order.production_status;
-  const active = lines.filter(line => line.is_active);
+  const pieces = lines.filter(line => line.id !== order.delivery_item_id);
+  const fee = lines.find(line => line.id === order.delivery_item_id && line.is_active);
+  const active = pieces.filter(line => line.is_active);
   const title = order.order_number ?? (state === "cancelled" ? "Cotización cancelada" : "Cotización");
   const delivery = new Intl.DateTimeFormat("es-CR", { dateStyle: "long", timeZone: "UTC" })
     .format(new Date(order.requested_delivery_date));
   const item = (line: QuoteLine) => (
     <li key={line.id}>
-      <strong>{line.quantity} × {line.product_name_snapshot}</strong>
+      <strong>{line.quantity} × {pieceLabel(line)}</strong>
       {line.customization && <p>{line.customization}</p>}
       {line.notes && <p>{line.notes}</p>}
     </li>
@@ -103,14 +105,14 @@ export default async function QuotePage({ params, searchParams }: {
           {back}
           <span className={styles.status} data-state={state}>{orderStates[state]}</span>
         </div>
-        <h1>{title}</h1>
+        <h1>{order.order_name || title}{order.order_name && order.order_number && <small>{order.order_number}</small>}</h1>
         <div className={styles.row}>
           <Link className={styles.customer} href={`/clientes/${order.client_id}`}>
             {order.client_snapshot.name}<ChevronRight size={16}/>
           </Link>
           <div className={styles.delivery}>
             <CalendarDays size={17}/>
-            <span>Entrega solicitada <time dateTime={order.requested_delivery_date}>{delivery}</time></span>
+            <span>{order.quoted_delivery_type ? deliveryNames[order.quoted_delivery_type] : "Entrega solicitada"} · <time dateTime={order.requested_delivery_date}>{delivery}</time>{fee && " · " + money(fee.unit_price)}</span>
           </div>
         </div>
         <QuoteAlert date={order.requested_delivery_date} status={state} today={today}/>
@@ -129,7 +131,7 @@ export default async function QuotePage({ params, searchParams }: {
         order={order} summary={summary} payments={payments} admin={admin} defaultDeposit={defaultDeposit} hasItems={active.length > 0}>
         {state === "in_production" && (
           <div id="tiempo" className={styles.timer}>
-            <OrderTimer orderId={id} lines={lines} userId={actor.id} admin={admin}/>
+            <OrderTimer orderId={id} lines={pieces.map(line => ({id:line.id, product_name_snapshot:pieceLabel(line), is_active:line.is_active}))} userId={actor.id} admin={admin}/>
           </div>
         )}
       </OrderOperations>}
@@ -152,21 +154,21 @@ export default async function QuotePage({ params, searchParams }: {
           <summary><Clock3 size={18}/>Ver horas por producto</summary>
           {active.map(l => (
             <Link className="text-link" key={l.id} href={`/tiempo?order=${id}&line=${l.id}`}>
-              Ver horas · {l.product_name_snapshot}
+              Ver horas · {pieceLabel(l)}
             </Link>
           ))}
         </details>
       )}
-      {state === "quote" ? form : (
+      {state === "quote" && !active.length ? form : (
         <details className={styles.fold} key={order.revision}>
           <summary>
             {state === "cancelled" ? <ClipboardList size={18}/> : <Pencil size={18}/>}
-            {state === "cancelled" ? "Detalle guardado" : "Ver y editar el pedido"}
+            {state === "cancelled" ? "Detalle guardado" : state === "quote" ? "Editar cotización" : "Ver y editar el pedido"}
           </summary>
           {form}
         </details>
       )}
-      <details className={styles.fold} open={files.some(file => file.is_active)}>
+      <details className={styles.fold} >
         <summary>Fotos y referencias ({files.filter(file => file.is_active).length})</summary>
         <QuoteFiles id={id} files={files} editable={state !== "cancelled"}/>
       </details>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, Clock3, PackageCheck, Plus, Receipt, Timer, UserRoundPlus, Wallet } from "lucide-react";
+import { ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, PackageCheck, Plus, Receipt, Timer, UserRoundPlus, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { businessDate } from "@/features/orders/domain";
 import { DailyOrders, dailyColumns, type DailyOrder } from "./daily-orders";
@@ -38,7 +38,7 @@ export async function DailyHome({forbidden}:{forbidden:boolean}) {
   const today=businessDate();
   const states=["quote","confirmed","in_production","ready"];
   const [upcoming, working, ready, late]=await Promise.all([
-    client.from("quotes_read").select(dailyColumns,{count:"exact"}).in("production_status",states).order("requested_delivery_date").order("id").limit(6),
+    client.from("quotes_read").select(dailyColumns).in("production_status",states).order("requested_delivery_date").order("id").limit(6),
     client.from("quotes_read").select("id",{count:"exact",head:true}).eq("production_status","in_production"),
     client.from("quotes_read").select("id",{count:"exact",head:true}).eq("production_status","ready"),
     client.from("quotes_read").select("id",{count:"exact",head:true}).in("production_status",states).lt("requested_delivery_date",today),
@@ -50,32 +50,36 @@ export async function DailyHome({forbidden}:{forbidden:boolean}) {
     {forbidden && <p className="message error" role="alert">Tu rol no permite acceder a esa sección.</p>}
     <section className="today-banner">
       <div>
-        <span>{day}</span>
         <h1>Mi taller</h1>
-        <Link className="button primary" href="/pedidos/nuevo"><Plus size={20}/>Nuevo pedido</Link>
+        <time dateTime={today}>{day}</time>
       </div>
       <Yarn/>
+      <Link className="button primary" href="/pedidos/nuevo"><Plus size={18}/>Nuevo pedido</Link>
     </section>
     <nav className="daily-shortcuts" aria-label="Acciones rápidas">
-      {shortcuts.map(([href,Icon,title])=><Link key={href} href={href}><span><Icon size={21}/></span>{title}</Link>)}
+      {shortcuts.map(([href,Icon,title])=><Link key={href} href={href}><Icon size={19} aria-hidden/>{title}</Link>)}
     </nav>
     <div className="today-work">
       <section className="agenda panel">
         <div className="agenda-head"><h2>Por entregar</h2><Link href="/pedidos?state=open">Ver todos <ArrowRight size={16}/></Link></div>
         {upcoming.error ? <p role="alert">No se pudo cargar la agenda. <Link className="underline" href="/pedidos">Abrir pedidos</Link></p>
-          : rows.length ? <><p className="muted small">Pedidos y cotizaciones por fecha de entrega</p><DailyOrders rows={rows}/></>
+          : rows.length ? <DailyOrders rows={rows}/>
           : <div className="agenda-empty">
               <PackageCheck size={34}/><h3>Sin entregas pendientes</h3>
-              <p>Guarda un pedido como cotización y aparecerá aquí con su fecha de entrega.</p>
+              <p>Aquí verás tus pedidos y cotizaciones por fecha de entrega.</p>
               <Link href="/pedidos" className="text-link">Consultar historial de pedidos</Link>
             </div>}
       </section>
       <section className="daily-states panel">
-        <h2>En el taller</h2>
+        <h2>Estado de pedidos</h2>
         {([["late","Atrasados",late],["in_production","En producción",working],["ready","Listos para entregar",ready]] as const).map(([key,title,result])=>
-          <Link key={key} href={"/pedidos?state="+key}><span className="count-tile" data-state={key}>{result.error || result.count==null?"—":result.count}</span>{title}<ChevronRight size={17}/></Link>)}
+          <Link key={key} href={"/pedidos?state="+key}>
+            <span className="count-tile" data-state={result.count ? key : undefined}>
+              {result.error || result.count==null?<><span aria-hidden>—</span><span className="sr-only">Cantidad no disponible</span></>:result.count}
+            </span>
+            {title}<ChevronRight size={17}/>
+          </Link>)}
         <Link href="/envios"><span className="count-tile"><PackageCheck size={19}/></span>Envíos y retiros<ChevronRight size={17}/></Link>
-        <Link href="/tiempo"><span className="count-tile"><Clock3 size={18}/></span>Mis horas<ChevronRight size={17}/></Link>
       </section>
     </div>
   </div>;

@@ -2,19 +2,16 @@
 
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, ChevronRight, History, Pause, Play, Plus, Settings2, Square, Timer, X } from "lucide-react";
 import Swal from "sweetalert2";
 import { toast } from "sonner";
 import { readWork, operateWork, workLines } from "@/features/work/actions";
-import { duration, type WorkRead, type WorkSession, type WorkOperation } from "@/features/work/types";
-import { orderStates, type Quote } from "@/features/orders/domain";
+import { duration, focusedSession, type WorkOrder, type WorkRead, type WorkSession, type WorkOperation } from "@/features/work/types";
+import { orderLabel, orderStates, type Quote } from "@/features/orders/domain";
 import "./work-timer.css";
 
-export type OrderOption = Pick<Quote, "id" | "production_status" | "requested_delivery_date"> & {
-  order_number: string | null;
-  client_name: string | null;
-};
+export type OrderOption = WorkOrder & Pick<Quote, "id" | "production_status" | "requested_delivery_date">;
 type Line = {id: string; product_name_snapshot: string; is_active: boolean};
 type TeamMember = {id: string; full_name: string; status: string};
 type Controls = {userId: string; admin: boolean};
@@ -31,6 +28,15 @@ const day = (value: string) => new Intl.DateTimeFormat("es-CR", {
 }).format(new Date(value + "T12:00:00Z"));
 const local = (value: string | null) => value ? new Date(new Date(value).getTime()-6*3600000).toISOString().slice(0,23) : "";
 const instant = (value: string) => value ? value + "-06:00" : null;
+
+function orderTitle(order?: WorkOrder) {
+  return order?.order_name || order?.client_name || order?.order_number || "Pedido";
+}
+
+function orderDetails(order?: WorkOrder) {
+  return [order?.order_name && order.client_name, (order?.order_name || order?.client_name) && order.order_number]
+    .filter(Boolean).join(" · ");
+}
 
 // Only the server's elapsed_seconds is persisted. The interval animates that reading.
 function useWork(order: string | null, initial?: WorkRead, enabled = true) {
@@ -98,19 +104,32 @@ const TimerContext = createContext<ReturnType<typeof useWork> | null>(null);
 
 export function WorkIndicator({children}: {children: ReactNode}) {
   const clock = useWork(null);
-  const session = clock.data?.sessions[0];
+  const timePage = usePathname() === "/tiempo";
   return <TimerContext.Provider value={clock}>
-    {(session || clock.error) && <aside className="work-indicator timer-indicator" aria-label="Tu cronómetro">
-      <Link href={session ? `/tiempo?order=${session.order_id}` : "/tiempo"}>
-        {session?.status === "paused" ? <Pause size={18} aria-hidden/> : <Timer size={18} aria-hidden/>}
-        <span>{session ? clock.data?.active_order_number ?? "Pedido activo" : "Verificar cronómetro"}</span>
-        {session && <strong>{duration(clock.seconds(session))}</strong>}
-        <span role="status">{clock.error ? "Sin sincronizar" : session && names[session.status]}</span>
-        <ChevronRight size={16} aria-hidden/>
-      </Link>
-    </aside>}
+    {!timePage && <SessionIndicator clock={clock}/>}
     {children}
   </TimerContext.Provider>;
+}
+
+function SessionIndicator({clock}: {clock: ReturnType<typeof useWork>}) {
+  const open = clock.data?.sessions ?? [];
+  const session = focusedSession(open);
+  const order = clock.data?.active_order;
+  if (!open.length && !clock.error) return null;
+  return <aside className="work-indicator timer-indicator" aria-label="Tu cronómetro">
+      <Link href={session ? `/tiempo?order=${session.order_id}` : "/tiempo"}>
+        {session?.status === "running" ? <Timer size={18} aria-hidden/> : <Pause size={18} aria-hidden/>}
+        <span className="timer-identity">
+          <b>{session ? orderTitle(order) : open.length ? `${open.length} pedidos en pausa` : "Verificar cronómetro"}</b>
+          {order && <small>{orderDetails(order)}</small>}
+        </span>
+        <span className="timer-reading">
+          {session && <strong>{duration(clock.seconds(session))}</strong>}
+          <span role="status">{clock.error ? "Sin sincronizar" : session ? names[session.status] : "Ver tiempos"}</span>
+        </span>
+        <ChevronRight size={16} aria-hidden/>
+      </Link>
+    </aside>;
 }
 
 function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
@@ -123,7 +142,7 @@ function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
 
   async function refresh() {
     const [state] = await Promise.all([clock.refresh(), history?.refresh()]);
-    if (state && state.sessions[0]?.id === newSession.current) newSession.current = null;
+    if (state?.sessions.some((item) => item.id === newSession.current)) newSession.current = null;
   }
 
   function run(operation: WorkOperation, target: string, revision: number | null, payload: Record<string,unknown>) {
@@ -203,9 +222,10 @@ function SessionButtons({session, actions}: {session: WorkSession; actions: Acti
   const {pending, control, userId} = actions;
   const own = session.user_id === userId;
   const pause = session.status === "running";
+  const blocked = !pause && actions.clock.data?.sessions.some((item) => item.status === "running");
   return <div className="timer-actions">
     {(own || pause) && <button type="button" className={own ? "button primary" : "button secondary"}
-      disabled={pending} onClick={() => void control(pause ? "pause" : "resume", session)}>
+      disabled={pending || blocked} onClick={() => void control(pause ? "pause" : "resume", session)}>
       {pause ? <Pause size={18} aria-hidden/> : <Play size={18} aria-hidden/>}
       {pause ? "Pausar" : "Reanudar"}
     </button>}
@@ -213,18 +233,6 @@ function SessionButtons({session, actions}: {session: WorkSession; actions: Acti
       <Square size={16} aria-hidden/>Finalizar
     </button>
   </div>;
-}
-
-function ActiveSession({session, actions, lines}: {session: WorkSession; actions: Actions; lines: Line[]}) {
-  const line = lines.find((item) => item.id === session.order_item_id);
-  return <>
-    <div className="timer-display" data-state={session.status}>
-      <span role="status">{names[session.status]}</span>
-      <strong role="timer" aria-label="Tiempo trabajado" className="work-clock">{duration(actions.clock.seconds(session))}</strong>
-      <span>{session.activity || line?.product_name_snapshot || "Sesión actual"}</span>
-    </div>
-    <SessionButtons session={session} actions={actions}/>
-  </>;
 }
 
 function StartForm({orderId, lines, actions, initialLine, compact}: {
@@ -259,53 +267,103 @@ function StartForm({orderId, lines, actions, initialLine, compact}: {
   </form>;
 }
 
+function TimerControls({orderId, lines, admin, actions, initialLine, compact}: {
+  orderId: string; lines: Line[]; admin: boolean; actions: Actions; initialLine?: string; compact?: boolean;
+}) {
+  const {clock, pending} = actions;
+  if (!clock.data) return clock.error ? null : <p role="status">Consultando tu sesión…</p>;
+  const session = clock.data.sessions.find((item) => item.order_id === orderId);
+  const other = clock.data.sessions.find((item) => item.status === "running" && item.order_id !== orderId);
+  const activity = session?.activity || lines.find((item) => item.id === session?.order_item_id)?.product_name_snapshot;
+  return <>
+    {session && <div className="timer-display" data-state={session.status}>
+      <span role="status">{names[session.status]}</span>
+      <strong role="timer" aria-label="Tiempo trabajado" className="work-clock">{duration(clock.seconds(session))}</strong>
+      {activity && <span>{activity}</span>}
+    </div>}
+    {other && <div className="timer-setup timer-switch">
+      <p>Para {session ? "reanudar" : "iniciar"} aquí, pausa el otro pedido.</p>
+      <button type="button" className="button secondary" disabled={pending}
+        onClick={() => void actions.control("pause", other)}>
+        <Pause size={18} aria-hidden/>Pausar {orderTitle(clock.data.active_order)}
+      </button>
+    </div>}
+    {session ? <SessionButtons session={session} actions={actions}/> : !other && <>
+      {!clock.data.can_start && <SetupHint admin={admin}/>}
+      <StartForm orderId={orderId} lines={lines} actions={actions} initialLine={initialLine} compact={compact}/>
+    </>}
+  </>;
+}
+
 export function OrderTimer({orderId, lines, userId, admin}: Controls & {orderId: string; lines: Line[]}) {
-  const actions = useTimerActions(userId);
-  const {clock, pending, warning} = actions;
-  const session = clock.data?.sessions[0];
-  return <section className="panel timer-focus" aria-busy={pending}>
+  const history = useWork(orderId);
+  const actions = useTimerActions(userId, history);
+  return <section className="panel timer-focus" aria-busy={actions.pending}>
     <h2><Timer size={22} aria-hidden/>Cronómetro</h2>
-    {warning}
-    {!clock.data && !clock.error && <p role="status">Consultando tu sesión…</p>}
-    {session?.order_id === orderId ? <ActiveSession session={session} actions={actions} lines={lines}/>
-      : session ? <div className="timer-setup">
-        <p>Finaliza el cronómetro de {clock.data?.active_order_number ?? "tu otro pedido"} antes de iniciar este.</p>
-        <Link href={`/tiempo?order=${session.order_id}`}>Ver sesión abierta<ArrowRight size={16} aria-hidden/></Link>
-      </div> : clock.data && <>
-        {!clock.data.can_start ? <SetupHint admin={admin}/> : <p className="muted">Inicia para todo el pedido o elige un producto.</p>}
-        <StartForm orderId={orderId} lines={lines} actions={actions} compact/>
-      </>}
+    {actions.warning}
+    <TimerControls orderId={orderId} lines={lines} admin={admin} actions={actions} compact/>
     <Link className="timer-history-link" href={`/tiempo?order=${orderId}`}>
       <History size={18} aria-hidden/>Ver historial de horas
+      {history.data && <span>Total {duration(history.data.sessions.reduce((total, item) => total + history.seconds(item), 0))}</span>}
     </Link>
   </section>;
 }
 
-function OrderPicker({orders, order}: {orders: OrderOption[]; order: OrderOption | null}) {
+function PausedOrders({orders, paused, actions}: {orders: OrderOption[]; paused: WorkSession[]; actions: Actions}) {
+  if (!paused.length) return null;
+  const running = actions.clock.data?.sessions.some((session) => session.status === "running");
+  return <section aria-label="Mis pedidos en pausa" className="timer-picker">
+    <h2><Pause size={20} aria-hidden/>En pausa</h2>
+    <ul className="timer-paused">
+      {paused.map((session) => {
+        const item = orders.find((entry) => entry.id === session.order_id);
+        return <li key={session.id}>
+          <Link href={`/tiempo?order=${session.order_id}`}>
+            <span>
+              <strong>{orderTitle(item)}</strong>
+              <small>{orderDetails(item)}</small>
+              {session.activity && <small>{session.activity}</small>}
+            </span>
+            <span className="work-clock">{duration(session.elapsed_seconds)}</span>
+            <ChevronRight size={18} aria-hidden/>
+          </Link>
+          {!running && <button type="button" className="button secondary" disabled={actions.pending}
+            aria-label={`Reanudar ${item ? orderLabel(item) : "pedido"}`}
+            onClick={() => void actions.control("resume", session)}>
+            <Play size={18} aria-hidden/>Reanudar
+          </button>}
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
+function OrderPicker({orders, order, open}: {orders: OrderOption[]; order: OrderOption | null; open: WorkSession[]}) {
   const router = useRouter();
-  const active = orders.filter((item) => item.production_status === "in_production");
-  return <section className="panel timer-picker">
-    <h2>{order ? "Consultar otro pedido" : "Elige un pedido"}</h2>
+  const states = new Map(open.map((session) => [session.order_id, names[session.status]]));
+  const active = orders.filter((item) => item.production_status === "in_production" && !states.has(item.id));
+  return <section className="timer-picker">
     {!order && (active.length ? <>
-      <p className="muted">En producción, por fecha de entrega</p>
+      <h2>{open.length ? "Otros pedidos en producción" : "Elige un pedido"}</h2>
       <div className="timer-choices">
         {active.slice(0, 4).map((item) => <Link key={item.id} href={`/tiempo?order=${item.id}`}>
-          <div><strong>{item.client_name || "Sin nombre"}</strong>
-            <small>{item.order_number} · Entrega {day(item.requested_delivery_date)}</small>
-          </div>
+          <span><strong>{orderTitle(item)}</strong>
+            <small>{orderDetails(item)}</small>
+            <small>Entrega {day(item.requested_delivery_date)}</small>
+          </span>
           <ChevronRight size={20} aria-hidden/>
         </Link>)}
       </div>
-    </> : <div className="timer-setup">
-      <p>Aún no hay pedidos en producción. Abre uno confirmado y pásalo a producción para medir el tiempo.</p>
+    </> : !open.length && <div className="timer-setup">
+      <p>Aún no hay pedidos en producción.</p>
       <Link href="/pedidos">Ir a pedidos<ArrowRight size={16} aria-hidden/></Link>
     </div>)}
-    {orders.length > 0 && <label>Todos los pedidos e historiales
+    {orders.length > 0 && <label>{order ? "Cambiar de pedido" : "Todos los pedidos e historiales"}
       <select aria-label="Pedido para control de horas" value={order?.id ?? ""} onChange={(event) =>
         router.push(event.target.value ? `/tiempo?order=${event.target.value}` : "/tiempo")}>
-        <option value="">Selecciona un pedido</option>
+        <option value="">{order ? "Mis cronómetros" : "Selecciona un pedido"}</option>
         {orders.map((item) => <option key={item.id} value={item.id}>
-          {item.order_number ?? item.id} · {item.client_name} · {orderStates[item.production_status]}
+          {orderLabel(item)} · {states.get(item.id) ?? orderStates[item.production_status]}
         </option>)}
       </select>
     </label>}
@@ -324,41 +382,39 @@ export function WorkPanel({initial, order, orders, lines, userId, admin, workers
   const history = useWork(order?.id ?? null, initial, Boolean(order));
   const actions = useTimerActions(userId, history);
   const {pending, clock, warning} = actions;
-  const session = clock.data?.sessions[0];
-  const current = session && orders.find((item) => item.id === session.order_id);
+  const open = clock.data?.sessions ?? [];
+  const focus = focusedSession(open);
+  const current = order ?? (focus && orders.find((item) => item.id === focus.order_id));
+  const showClock = focus && focus.order_id === current?.id;
+  const paused = open.filter((item) => item.status === "paused" && item.id !== focus?.id);
   const sessions = history.data?.sessions ?? [];
-  const workingHere = session && (!order || session.order_id === order.id);
 
   return <div className="timer-page" aria-busy={pending}>
     {warning}
-    {workingHere ? <section className="panel timer-focus">
-      <h2><Timer size={22} aria-hidden/>{current?.client_name || "Mi sesión actual"}</h2>
-      <span>{current?.order_number ?? clock.data?.active_order_number}</span>
-      <ActiveSession actions={actions} session={session} lines={lines}/>
-      {!order && <Link className="timer-history-link" href={`/tiempo?order=${session.order_id}`}>
+    {!order && !clock.data && !clock.error && <p role="status">Consultando tus sesiones…</p>}
+    {!showClock && (order || focus) && <SessionIndicator clock={clock}/>}
+    {current ? <section className={`panel timer-focus${showClock ? " work-indicator" : ""}`}
+      role={showClock ? "complementary" : undefined} aria-label={showClock ? "Tu cronómetro" : undefined}>
+      <header>
+        <h2><Timer size={22} aria-hidden/>{orderTitle(current)}</h2>
+        <span className="muted">{orderDetails(current)}</span>
+      </header>
+      {current.production_status === "in_production"
+        ? <TimerControls actions={actions} orderId={current.id} lines={lines} initialLine={initialLine} admin={admin}/>
+        : <p>{orderStates[current.production_status]} · Solo puedes iniciar en producción.</p>}
+      {!order && <Link className="timer-history-link" href={`/tiempo?order=${current.id}`}>
         <History size={18} aria-hidden/>Ver historial de horas
       </Link>}
-    </section> : order ? <section className="panel timer-focus">
-      <h2><Timer size={22} aria-hidden/>{order.client_name || "Control de horas"}</h2>
-      <span className="muted">{order.order_number} · {orderStates[order.production_status]}</span>
-      {order.production_status !== "in_production" ? <p>Solo puedes iniciar el cronómetro cuando el pedido está en producción.</p>
-        : session ? <div className="timer-setup">
-          <p>Ya tienes abierta una sesión para {current?.order_number ?? "otro pedido"}.</p>
-          <Link href={`/tiempo?order=${session.order_id}`}>Ver sesión abierta<ArrowRight size={16} aria-hidden/></Link>
-        </div> : <>
-          {clock.data && !clock.data.can_start && <SetupHint admin={admin}/>}
-          {clock.data?.can_start && <p className="muted">Puedes iniciar de inmediato. El producto y la actividad son opcionales.</p>}
-          <StartForm orderId={order.id} actions={actions} lines={lines} initialLine={initialLine}/>
-        </>}
     </section> : clock.data && !clock.data.can_start && <SetupHint admin={admin}/>}
-    {order && <>
-      <section className="panel timer-history">
+    {!order && <PausedOrders orders={orders} paused={paused} actions={actions}/>}
+    <OrderPicker orders={orders} order={order} open={open}/>
+    {order && <section className="timer-history">
         <h2><History size={22} aria-hidden/>Historial de trabajo</h2>
         {history.data && <div data-testid="work-total" className="timer-total">
-          <span>Tiempo acumulado del pedido</span>
+          <span>Total del pedido</span>
           <strong>{duration(sessions.reduce((total, item) => total + history.seconds(item), 0))}</strong>
         </div>}
-        <p className="muted">Las pausas no cuentan. Horas de Costa Rica.</p>
+        <p className="muted">Tiempo sin pausas · Hora de Costa Rica</p>
         {!sessions.length ? <p className="message">Todavía no hay sesiones en este pedido.</p>
           : <div className="catalog-table-wrap">
             <table className="catalog-table">
@@ -403,15 +459,11 @@ export function WorkPanel({initial, order, orders, lines, userId, admin, workers
               </tbody>
             </table>
           </div>}
-      </section>
-      {admin && <section className="panel timer-history">
-        <details><summary>Registrar sesión histórica</summary>
+        {admin && <details className="timer-manual"><summary>Registrar sesión histórica</summary>
           <WorkEdit orders={orders} lines={lines} workers={workers} pending={pending}
             defaultOrder={order.id} onSave={(data) => actions.create("historical", data)}/>
-        </details>
-      </section>}
-    </>}
-    <OrderPicker orders={orders} order={order}/>
+        </details>}
+    </section>}
   </div>;
 }
 function WorkEdit({session,orders,lines,workers,pending,defaultOrder,onSave}:{session?:WorkSession;orders:OrderOption[];lines:Line[];workers:{id:string;full_name:string;status:string}[];pending:boolean;defaultOrder?:string;onSave:(p:Record<string,unknown>)=>void}){
@@ -420,7 +472,7 @@ function WorkEdit({session,orders,lines,workers,pending,defaultOrder,onSave}:{se
  return <form onSubmit={async e=>{e.preventDefault();setFormError('');const f=new FormData(e.currentTarget),p:Record<string,unknown>={reason:f.get('reason')};for(const k of ['order_id','order_item_id','activity','started_at','finished_at']){const value=String(f.get(k)??'');const original=session?(k==='started_at'||k==='finished_at'?local(session[k]):String(session[k as 'order_id'|'order_item_id'|'activity']??'')):undefined;if(value!==original)p[k]=k.endsWith('_at')?instant(value):value||null;}if(!session){p.user_id=f.get('user_id');p.hourly_rate=f.get('hourly_rate');}if(!session||JSON.stringify(pauses)!==JSON.stringify(initialPauses))p.pauses=pauses.map(x=>({paused_at:x.original&&x.paused_at===local(x.original.paused_at)?x.original.paused_at:instant(x.paused_at),resumed_at:x.original&&x.resumed_at===local(x.original.resumed_at)?x.original.resumed_at:instant(x.resumed_at)}));if(p.hourly_rate&&(!/^\d+(\.\d{1,2})?$/.test(String(p.hourly_rate))||!/[1-9]/.test(String(p.hourly_rate)))){setFormError('Tarifa positiva con máximo dos decimales.');return;}const r=await Swal.fire({title:session?'Corregir historia':'Registrar historia',text:'Se conservarán el motivo y los datos en auditoría.',showCancelButton:true,confirmButtonText:'Guardar',cancelButtonText:'Volver',confirmButtonColor:'#A70459'});if(r.isConfirmed)onSave(p);}}>
  <fieldset className="quote-fields work-edit" disabled={pending}><p className="muted">Fechas en Costa Rica. La tarifa y el trabajador de una sesión existente nunca cambian.</p>{formError&&<p role="alert">{formError}</p>}
  {!session&&<><label>Trabajador<select name="user_id" required>{workers.map(w=><option key={w.id} value={w.id}>{w.full_name}{w.status==='inactive'?' (inactivo)':''}</option>)}</select></label><label>Tarifa histórica CRC<input name="hourly_rate" inputMode="decimal" required pattern="[0-9]+([.][0-9]{1,2})?"/></label></>}
- <label>Pedido<select name="order_id" required disabled={loadingLines} defaultValue={session?.order_id??defaultOrder} onChange={async e=>{setSelectedLine('');setLineOptions([]);setLoadingLines(true);try{const r=await workLines(e.target.value);if(r.error)setFormError(r.error);else setLineOptions(r.lines??[]);}catch{setFormError('Sin conexión: vuelve a seleccionar el pedido.');}finally{setLoadingLines(false);}}}>{orders.map(o=><option key={o.id} value={o.id}>{o.order_number??o.id}</option>)}</select></label>
+ <label>Pedido<select name="order_id" required disabled={loadingLines} defaultValue={session?.order_id??defaultOrder} onChange={async e=>{setSelectedLine('');setLineOptions([]);setLoadingLines(true);try{const r=await workLines(e.target.value);if(r.error)setFormError(r.error);else setLineOptions(r.lines??[]);}catch{setFormError('Sin conexión: vuelve a seleccionar el pedido.');}finally{setLoadingLines(false);}}}>{orders.map(o=><option key={o.id} value={o.id}>{orderLabel(o)}</option>)}</select></label>
  <label>Línea (opcional)<select name="order_item_id" disabled={loadingLines} value={selectedLine} onChange={e=>setSelectedLine(e.target.value)}><option value="">Pedido completo</option>{lineOptions.map(l=><option key={l.id} value={l.id}>{l.product_name_snapshot}{!l.is_active?' (histórica)':''}</option>)}</select></label>
  <label>Actividad<input name="activity" maxLength={1000} defaultValue={session?.activity??''}/></label><label>Inicio<input type="datetime-local" step="0.001" name="started_at" required defaultValue={local(session?.started_at??null)}/></label><label>Fin<input type="datetime-local" step="0.001" name="finished_at" required defaultValue={local(session?.finished_at??null)}/></label>
  {pauses.map((p,i)=><div className="work-pause" key={i}><label>Inicio pausa {i+1}<input type="datetime-local" step="0.001" required value={p.paused_at} onChange={e=>setPauses(pauses.map((v,j)=>j===i?{...v,paused_at:e.target.value}:v))}/></label><label>Fin pausa {i+1}<input type="datetime-local" step="0.001" required value={p.resumed_at} onChange={e=>setPauses(pauses.map((v,j)=>j===i?{...v,resumed_at:e.target.value}:v))}/></label><button type="button" className="button secondary" aria-label={`Quitar pausa ${i+1}`} onClick={()=>setPauses(pauses.filter((_,j)=>j!==i))}><X size={18}/></button></div>)}

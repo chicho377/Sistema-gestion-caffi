@@ -77,6 +77,13 @@
   gap: 12px;
 }
 .quote-editor .piece-price > div { grid-column:auto }
+.quote-editor .piece-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(98px, 31%);
+  gap: 10px;
+  align-items: end;
+}
+.quote-editor .piece-size label { min-width: 0; }
 .quote-editor .piece-picker.single-choice { grid-template-columns: minmax(0,1fr) }
 .quote-editor .piece-price label { align-content:end }
 .quote-editor details > summary { color:var(--color-primary-dark); font-size:13px }
@@ -192,4 +199,102 @@
   }
   .quote-editor .quote-body { gap: 20px; }
   .quote-editor .quote-summary { position: sticky; top: 20px; }
+}
+
+.quote-editor .delivery-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.delivery-picker legend { padding: 0; font-weight: 500; font-size: 14px; margin-bottom: 8px; }
+.delivery-picker > div {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1.2fr 1fr;
+}
+.quote-editor .delivery-picker label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+  cursor: pointer;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.25;
+  gap: 5px;
+  padding: 9px 3px;
+  color: var(--color-plum);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+.quote-editor .delivery-picker input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+.delivery-picker label:has(:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-surface-pink);
+  color: var(--color-primary-dark);
+}
+.delivery-picker label:has(:focus-visible) { outline: 2px solid var(--color-primary-dark); outline-offset: 2px; }
+.delivery-picker svg:last-child:not(:only-of-type) { position: absolute; top: 5px; right: 4px; }
+.quote-editor .delivery-charge { margin-top: -8px; }
+.quote-editor .delivery-charge label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.quote-editor .delivery-charge input[type=checkbox] {
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-primary-dark);
+  flex-shrink: 0;
+}
+.quote-editor .piece-fields { gap: 11px; }
+.quote-editor .panel h2 { margin-bottom: 12px; }
+.quote-editor .quote-summary h2 { margin: 0; }
+.quote-editor .quote-summary { gap: 10px; }
+.quote-editor .quote-line { background: transparent; border: 0; padding: 0; }
+.quote-editor .quote-line legend { padding: 0; margin-bottom: 8px; }
+.quote-editor .quote-line-inactive { border-left: 2px dashed var(--color-border); padding-left: 10px; }
+.quote-editor .quote-line-footer { margin: 0; padding-top: 4px; }
+@container (min-width: 470px) {
+  .quote-editor .delivery-picker label { flex-direction: row; min-height: 52px; }
+}
+@container (max-width: 351px) {
+  .quote-editor .quote-client-picker { grid-template-columns: minmax(0, 1fr) 46px; }
+  .quote-editor .quote-client-picker button { padding: 0; width: 46px; height: 46px; gap: 0; }
+  .quote-editor .quote-client-picker button span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+
+.quote-editor .piece-list li { justify-content: space-between; }
+.quote-editor .piece-list li span:last-child:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.quote-editor .piece-list li span:first-child { min-width: 0; }
+.quote-editor .piece-list li span + span { flex-shrink: 0; max-width: 52%; }
+@container (max-width: 285px) {
+  .quote-editor .piece-price { grid-template-columns: minmax(130px, 1.15fr) minmax(0, 1fr); gap: 8px; }
+  .quote-editor .piece-price input { padding-inline: 4px; }
+  .quote-editor .piece-size { grid-template-columns: minmax(0,1fr) 90px; gap: 8px; }
+  .quote-editor .piece-price label, .quote-editor .piece-size label { font-size: 12px; }
+}
+@container (min-width: 554px) {
+  .quote-editor .order-data { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
+  .quote-editor .order-data > :is(.delivery-picker, .delivery-charge, p, label:has(textarea)) { grid-column: 1 / -1; }
+  .quote-editor .order-data .quote-client-picker { grid-column: 1 / -1; }
+  .quote-editor .order-data > label:first-child { grid-column: 1 / -1; }
+  .quote-editor .order-data > details[open] { grid-column: 1 / -1; }
+}
+@media(min-width: 980px) and (max-width:1279px) {
+  .quote-form.quote-editor { grid-template-columns: minmax(0, 1.8fr) minmax(255px, 1fr); }
+  .quote-editor .quote-summary { position: sticky; top: 84px; }
 }

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin, requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/features/catalog/schema";
-import { cents, businessDate } from "@/features/orders/domain";
+import { pieceLabel, cents, businessDate } from "@/features/orders/domain";
 import { resolveExpenseRate } from "./rates";
 import type { ExpensePayload } from "./domain";
 export type ExpenseResult = { success?: boolean; error?: string };
@@ -48,9 +48,9 @@ export async function expenseOrderOptions(search: string) {
   await requireProfile();
   const client = await createClient();
   const q = String(search).slice(0,100).replace(/[%_,()\\"]/g, "").trim();
-  let query = client.from("orders").select("id,order_number,order_date,client_name:client_snapshot->>name").order("created_at",{ascending:false}).order("id").limit(25);
+  let query = client.from("quotes_read").select("id,order_name,order_number,order_date,client_name:client_snapshot->>name").order("created_at",{ascending:false}).order("id").limit(25);
   if (uuid.test(q)) query = query.eq("id",q);
-  else if (q) query = query.or(`order_number.ilike.%${q}%,client_snapshot->>name.ilike.%${q}%`);
+  else if (q) query = query.or(`order_name.ilike.%${q}%,order_number.ilike.%${q}%,client_snapshot->>name.ilike.%${q}%`);
   const {data,error} = await query;
   return error ? {error:"No se pudieron consultar los pedidos."} : {orders:data ?? []};
 }
@@ -59,9 +59,9 @@ export async function expenseLineOptions(order: string) {
   const client = await createClient();
   const rows: {id:string;product_name_snapshot:string}[] = [];
   for (let from=0;;from+=500) {
-    const {data,error} = await client.from("order_items").select("id,product_name_snapshot").eq("order_id",order).order("id").range(from,from+499);
+    const {data,error} = await client.from("quote_items_read").select("id,product_name_snapshot,size_cm").eq("order_id",order).order("id").range(from,from+499);
     if (error) return {error:"No se pudieron consultar las líneas."};
-    rows.push(...(data ?? [])); if (!data || data.length<500) break;
+    rows.push(...(data ?? []).map(item=>({id:item.id,product_name_snapshot:pieceLabel(item)}))); if (!data || data.length<500) break;
   }
   return {lines:rows};
 }

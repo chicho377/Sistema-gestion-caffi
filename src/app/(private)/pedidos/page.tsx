@@ -23,7 +23,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const page = Math.max(1,Math.min(100000,parseInt(text(params.page))||1));
   const client = await createClient();
   let query = client.from("quotes_read").select(dailyColumns+",total", { count:"exact" });
-  if (q) query = query.or(`client_snapshot->>name.ilike.%${q}%,notes.ilike.%${q}%,order_number.ilike.%${q}%`);
+  if (q) query = query.or(`order_name.ilike.%${q}%,client_snapshot->>name.ilike.%${q}%,notes.ilike.%${q}%,order_number.ilike.%${q}%`);
   if (person) query = query.eq("client_id", person);
   if (state === "open" || state === "late") {
     query=query.in("production_status",open).order("requested_delivery_date");
@@ -52,7 +52,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return <>
     <div className="page-heading orders-heading">
       <div><h1>{collect?"Cobrar un pedido":"Pedidos"}</h1>
-        {collect && <p className="muted">Busca al cliente y elige «Registrar pago» en el pedido con saldo.</p>}
+        {collect && <p className="muted">Elige «Registrar pago» en el pedido con saldo.</p>}
       </div>
       <Link className="button primary" href={"/pedidos/nuevo"+(person?"?client="+person:"")}><Plus size={18}/>Nuevo pedido</Link>
     </div>
@@ -60,10 +60,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <form className="order-finder" key={href(1)}>
         {collect && <input type="hidden" name="mode" value="collect"/>}
         {person && <input type="hidden" name="client" value={person}/>}
-        <label>Buscar pedido<input type="search" name="q" maxLength={120} defaultValue={q} placeholder="Nombre, número o nota"/></label>
+        <label>Buscar pedido o cliente<input type="search" name="q" maxLength={120} defaultValue={q} placeholder="Nombre, número o nota"/></label>
         <label>Estado<select name="state" defaultValue={state}>{states.map(([value,label])=>
           <option key={value} value={value}>{label}</option>)}</select></label>
-        <button className="button secondary"><Search size={18}/>Buscar</button>
+        <button className="button secondary" aria-label="Buscar"><Search size={18} aria-hidden/><span>Buscar</span></button>
       </form>
       <nav className="order-filters" aria-label="Vistas de pedidos">
         {([["all","Todos"],["open","Por entregar"],["quote","Cotizaciones"]] as const).map(([key,title])=>

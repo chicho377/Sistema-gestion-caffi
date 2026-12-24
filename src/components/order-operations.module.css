@@ -1,6 +1,6 @@
 .operations {
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 10px;
 }
 
 .operations > *,
@@ -167,7 +167,7 @@
 
 @media (min-width: 768px) {
   .operations {
-    gap: 20px;
+    gap: 12px;
   }
 
   .pair,
@@ -180,4 +180,18 @@
   .card > button {
     justify-self: start;
   }
+}
+
+.collect { scroll-margin-block-start: 95px; background: white; border: 1px solid var(--color-border); border-radius: 16px; }
+.operations .collect > summary { color: var(--color-primary-dark); padding: 12px 16px; font-weight: 600; }
+.collect form { padding: 0 16px 16px; }
+.operations .card { padding: 14px 16px; gap: 8px; }
+.operations .amounts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.operations .amounts > div { flex: 1 1 auto; overflow-wrap: anywhere; }
+.operations .amounts dd { font-size: clamp(14px,3.65vw,18px); }
+.operations .fold > summary { padding-block: 10px; }
+@media (max-width: 600px) {
+  .operations .hint { font-size: 13px; }
+  .operations .amounts { gap: 4px 10px; }
+  .operations .card { padding: 12px; }
 }

@@ -26,7 +26,9 @@ export default function RootLayout({
           position="top-center"
           closeButton
           offset={{ top: 88 }}
-          mobileOffset={{ top: 88 }}
+          mobileOffset={{ top: 12 }}
+          duration={2400}
+          visibleToasts={1}
         />
       </body>
     </html>

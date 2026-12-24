@@ -50,6 +50,17 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
   const [error, setError] = useState("");
   const [special, setSpecial] = useState("");
   const [amount, setAmount] = useState("");
+  const paymentRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const showPayment = () => {
+      if (location.hash !== "#pago" || !paymentRef.current) return;
+      paymentRef.current.open = true;
+      paymentRef.current.scrollIntoView({ block: "start" });
+    };
+    showPayment();
+    window.addEventListener("hashchange", showPayment);
+    return () => window.removeEventListener("hashchange", showPayment);
+  }, [order.id, order.revision]);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
@@ -172,7 +183,7 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
                   ? <label>Motivo para autorizar total cero<textarea name="zero_reason" required maxLength={1000}/></label>
                   : <p className="message">Solo Administración puede autorizar un pedido con total cero.</p>)}
                 <button className="button primary" disabled={!admin && zero}><Check size={18}/>Confirmar pedido</button>
-                <p className={styles.hint}>Al confirmar podrás registrar el adelanto y comenzar la producción.</p>
+
               </fieldset>
             </form>
           ) : <p className={styles.hint}>Agrega al menos una pieza y guarda la cotización para poder confirmar.</p>}
@@ -185,7 +196,7 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
             {children}
             <section className={"panel " + styles.card}>
               <div className={styles.bar}>
-                <h2>Importes del pedido</h2>
+                <h2>Cobros</h2>
                 <span className={styles.status}>{financialStates[summary.financial_status]}</span>
               </div>
               <dl className={styles.amounts}>
@@ -221,8 +232,8 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
           </div>
 
           {readyForPayment && (
-            <section id="pago" className={"panel " + styles.card}>
-              <h2><Wallet size={21}/>Registrar un pago</h2>
+            <details ref={paymentRef} id="pago" open={depositPending} className={styles.collect}>
+              <summary><Wallet size={19}/>Registrar un pago</summary>
               <form onSubmit={registerPayment}>
                 <fieldset className={styles.fields} disabled={pending}>
                   <div className={styles.shortcuts}>
@@ -254,10 +265,10 @@ export function OrderOperations({ order, summary, payments, admin, defaultDeposi
                   <button className="button primary"><Check size={18}/>Registrar pago</button>
                 </fieldset>
               </form>
-            </section>
+            </details>
           )}
 
-          {!payments.length ? <p className={styles.hint}>Este pedido todavía no tiene pagos.</p> : (
+          {payments.length > 0 && (
             <details className={styles.fold}>
               <summary><Wallet size={18}/>Pagos registrados ({payments.length})</summary>
               <div className="catalog-table-wrap">

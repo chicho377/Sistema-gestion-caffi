@@ -3,7 +3,7 @@ import { businessDate, cents, decimal, totals } from "../../src/features/orders/
 
 const tables = new Set([
   "quotes_read", "quote_items_read", "order_files", "order_payment_summary", "payments_read",
-  "orders", "order_items", "expense_categories", "expenses_read",
+  "shipments", "orders", "order_items", "expense_categories", "expenses_read",
 ]);
 
 export function dailyFixture(clients) {
@@ -25,7 +25,8 @@ export function dailyFixture(clients) {
 
   return {
     rpc(url, body, reply) {
-      const op = url.pathname.split("/").at(-1);
+      const rpc = url.pathname.split("/").at(-1);
+      const op = rpc === "save_daily_order" ? body.operation : rpc;
       if (op === "order_history") {
         reply(200, []);
         return true;

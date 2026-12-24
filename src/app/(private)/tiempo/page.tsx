@@ -3,6 +3,7 @@ import { ArrowLeft, Users } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/features/catalog/schema";
+import { orderLabel } from "@/features/orders/domain";
 import { workLines } from "@/features/work/actions";
 import type { WorkRead } from "@/features/work/types";
 import { WorkPanel, type OrderOption } from "@/components/work-timer";
@@ -25,7 +26,7 @@ export default async function TimePage({
     const orders: OrderOption[] = [];
     for (let offset = 0; ; offset += 500) {
       const {data, error} = await client.from("quotes_read")
-        .select("id,order_number,production_status,requested_delivery_date,client_name:client_snapshot->>name")
+        .select("id,order_name,order_number,production_status,requested_delivery_date,client_name:client_snapshot->>name")
         .not("confirmed_at", "is", null)
         .order("requested_delivery_date").order("id").range(offset, offset + 499);
       if (error) throw Error("No se pudieron consultar los pedidos.");
@@ -49,7 +50,7 @@ export default async function TimePage({
         const {data, error} = await client.from("work_sessions").select("id,order_id,user_id")
           .neq("status", "finished").order("id").range(offset, offset + 499);
         if (error) throw Error("No se pudieron consultar sesiones abiertas.");
-        open.push(...data);
+        open.push(...data.filter((session) => session.user_id !== actor.id));
         if (data.length < 500) break;
       }
     }
@@ -77,25 +78,25 @@ export default async function TimePage({
   }
 
   return <>
-    <div className="page-heading">
-      <div>
-        <span className="eyebrow">CADA PUNTADA CUENTA</span>
-        <h1>Control de horas</h1>
-        <p className="muted">Puedes cerrar la página. El reloj sigue contando hasta que lo pauses o finalices.</p>
-      </div>
+    <div className="page-heading timer-heading">
+      <h1>Control de horas</h1>
       {order && <Link className="back-link" href={`/pedidos/${order.id}`}><ArrowLeft size={18}/>Volver al pedido</Link>}
     </div>
     {params.order && !order && <p role="alert" className="message">Este pedido no está disponible. Elige otro pedido confirmado.</p>}
     <WorkPanel key={order?.id ?? "own"} initial={initial} order={order} orders={orders}
       lines={products?.lines ?? []} userId={actor.id} admin={admin}
       workers={workers} rates={rates} initialLine={params.line}/>
-    {admin && open.length > 0 && <section className="panel timer-team">
+    {admin && open.length > 0 && <section className="timer-team">
       <h2><Users size={22} aria-hidden/>Sesiones abiertas del equipo</h2>
-      <div className="order-actions">
-        {open.map((session) => <Link key={session.id} className="button secondary" href={`/tiempo?order=${session.order_id}`}>
-          {workers.find((worker) => worker.id === session.user_id)?.full_name ?? "Trabajador"}
-          {" · "}{orders.find((item) => item.id === session.order_id)?.order_number ?? "Pedido"}
-        </Link>)}
+      <div className="timer-choices">
+        {open.map((session) => {
+          const item = orders.find((entry) => entry.id === session.order_id);
+          return <Link key={session.id} href={`/tiempo?order=${session.order_id}`}>
+            <span>{item ? orderLabel(item) : "Pedido"}
+              <small>{workers.find((worker) => worker.id === session.user_id)?.full_name ?? "Trabajador"}</small>
+            </span>
+          </Link>;
+        })}
       </div>
     </section>}
   </>;

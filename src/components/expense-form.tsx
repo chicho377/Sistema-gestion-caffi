@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import { reclassifyExpense, registerExpense, editExpenseNotes, voidExpense, previewExpenseRate, expenseOrderOptions, expenseLineOptions, type ExpenseResult } from "@/features/expenses/actions";
 import { uploadExpenseFile } from "@/features/expenses/files";
 import { type Expense, type ExpenseCategory, type ExpenseRate, type ExpenseFile, fallbackWarning } from "@/features/expenses/domain";
-import { cents, businessDate } from "@/features/orders/domain";
+import { cents, businessDate, orderLabel } from "@/features/orders/domain";
 import { paymentMethods } from "@/features/manual-income/domain";
 import styles from "./expense-form.module.css";
 
-type OrderOption = { id: string; order_number: string | null; order_date: string; client_name?: string | null };
+type OrderOption = { id: string; order_name: string | null; order_number: string | null; order_date: string; client_name: string | null };
 type LineOption = { id: string; product_name_snapshot: string };
 type ExpenseFormProps = {
   id: string;
@@ -103,7 +103,7 @@ export function ExpenseForm({ id, admin, categories = [], expense, files = [], i
           <details>
             <summary><ShoppingBag size={17}/>{order?"Buscar otro pedido":"Vincular a un pedido (opcional)"}</summary>
             <div className={styles.search}>
-              <label>Cliente o número de pedido
+              <label>Nombre del pedido, cliente o número
                 <input value={search} onChange={e=>setSearch(e.target.value)} maxLength={100}
                   enterKeyHint="search" onKeyDown={event=>{
                     if(event.key==="Enter") { event.preventDefault(); findOrders(); }
@@ -112,13 +112,13 @@ export function ExpenseForm({ id, admin, categories = [], expense, files = [], i
               <button type="button" className="button secondary" onClick={findOrders}><Search size={18}/>Buscar pedidos</button>
             </div>
             <p className={styles.hint}>Deja el campo vacío para ver los últimos 25 pedidos.</p>
-            {matches&&<p role="status" className={styles.hint}>{matches.length?"Selecciona el pedido en la lista.":"Sin coincidencias. Prueba con otro número."}</p>}
+            {matches&&<p role="status" className={styles.hint}>{matches.length?"Selecciona el pedido en la lista.":"Sin coincidencias. Prueba con otro nombre o número."}</p>}
           </details>
           {options.length>0&&<div className={styles.pair}>
             <label>Pedido
               <select name="order_id" value={order?.id??""} onChange={e=>chooseOrder(e.target.value)}>
                 <option value="">Sin pedido</option>
-                {options.map(o=><option key={o.id} value={o.id}>{o.client_name} · {o.order_number??`Cotización ${o.id.slice(0,8)}`} · {o.order_date}</option>)}
+                {options.map(o=><option key={o.id} value={o.id}>{orderLabel(o)} · {o.order_date}</option>)}
               </select>
             </label>
             {order&&<label>Línea (opcional)
@@ -128,6 +128,7 @@ export function ExpenseForm({ id, admin, categories = [], expense, files = [], i
               </select>
             </label>}
           </div>}
+          {order&&<p className="small break-word" role="status">Pedido vinculado · {orderLabel(order)}</p>}
         </section>
         <details>
           <summary><NotebookPen size={17}/>Método de pago, proveedor y notas</summary>
