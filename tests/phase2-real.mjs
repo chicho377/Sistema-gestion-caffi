@@ -171,7 +171,7 @@ try {
     member.page.getByText("Cambios guardados").first(),
   ).toBeVisible();
   await expect(
-    member.page.getByText("Todavía no hay pedidos disponibles.", {
+    member.page.getByText("Este cliente aún no tiene pedidos.", {
       exact: false,
     }),
   ).toBeVisible();

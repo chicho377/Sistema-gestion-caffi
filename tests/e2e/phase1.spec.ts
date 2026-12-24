@@ -63,8 +63,11 @@ for (const width of widths) {
     await expect(page).toHaveURL(/dashboard/);
     await noOverflow(page);
     await expect(
-      page.getByRole("heading", { name: "Dashboard" }),
+      page.getByRole("heading", { name: "Mi taller" }),
     ).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link",{name:"Nuevo pedido"})).toBeVisible();
+    await page.screenshot({path:`test-results/today-${width}.png`, fullPage:true});
+    await page.getByRole('link',{name:'Resumen',exact:true}).click();
     await expect(page.getByText("Venta promedio por pedido entregado (CRC)", { exact: true })).toBeVisible();
     await expect(page.getByText(/Fase 5/)).toHaveCount(0);
     const chartPanels = page.locator(".dashboard-charts > .panel");
@@ -172,11 +175,12 @@ test("Contraseñas distintas, confirmación de cambios y movimiento reducido", a
 for (const role of ["admin", "member"]) {
  test(`Dashboard: estados legibles y sin objetos crudos ${role}`, async ({page,request}) => {
   await login(page, role);
+  await page.goto('/dashboard?view=summary');
   await expect(page.getByText("Sin envíos pendientes", {exact:true})).toBeVisible();
   await request.post("http://127.0.0.1:54329/test/dashboard-state", {data:{shipments:{pending:2,preparing:1}}});
   for (const width of widths) {
    await page.setViewportSize({width,height:900});
-   await page.goto('/dashboard');
+   await page.goto('/dashboard?view=summary');
    const group=page.locator('.report-values > div').filter({has:page.locator('dt').filter({hasText:'Envíos pendientes por estado'})});
    await expect(group.getByText('Pendiente',{exact:true})).toBeVisible();
    await expect(group.getByText('En preparación',{exact:true})).toBeVisible();

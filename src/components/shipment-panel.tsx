@@ -10,7 +10,7 @@ import {deliveryTypes,shipmentStates,type Shipment,type ShippingFinance,type Shi
 import {money} from '@/features/orders/domain';
 type Order={id:string;order_number:string|null;production_status:string};
 const local=(v:string|null)=>v?new Date(new Date(v).getTime()-21600000).toISOString().slice(0,23):'';
-const display=(v:string|null)=>v?new Intl.DateTimeFormat('es-CR',{timeZone:'America/Costa_Rica',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'Sin registrar';
+const display=(v:string|null)=>v?new Intl.DateTimeFormat('es-CR',{timeZone:'America/Costa_Rica',dateStyle:'medium',timeStyle:'short',hourCycle:'h23'}).format(new Date(v)):'Sin registrar';
 export function ShipmentPanel({order,shipment,finance,admin,expenses}:{order:Order;shipment:Shipment|null;finance:ShippingFinance|null;admin:boolean;expenses:{id:string;description:string;amount_crc:string}[]}){
  const router=useRouter(),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[pending,start]=useTransition();
  const target=useRef(shipment?.id??null),request=useRef<{signature:string;id:string}|null>(null);

@@ -48,9 +48,9 @@ export async function expenseOrderOptions(search: string) {
   await requireProfile();
   const client = await createClient();
   const q = String(search).slice(0,100).replace(/[%_,()\\"]/g, "").trim();
-  let query = client.from("orders").select("id,order_number,order_date").order("created_at",{ascending:false}).order("id").limit(25);
+  let query = client.from("orders").select("id,order_number,order_date,client_name:client_snapshot->>name").order("created_at",{ascending:false}).order("id").limit(25);
   if (uuid.test(q)) query = query.eq("id",q);
-  else if (q) query = query.ilike("order_number",`%${q}%`);
+  else if (q) query = query.or(`order_number.ilike.%${q}%,client_snapshot->>name.ilike.%${q}%`);
   const {data,error} = await query;
   return error ? {error:"No se pudieron consultar los pedidos."} : {orders:data ?? []};
 }

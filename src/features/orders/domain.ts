@@ -40,7 +40,9 @@ export function validateDates(order: string, delivery: string, admin: boolean, o
 export function deliveryAlert(date: string, status: string, today = businessDate()) {
   if (["cancelled", "delivered"].includes(status)) return null;
   const days = Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
-  if (days < 0) return { tone: "danger", text: `Atrasado ${-days} días` };
+  if (days < 0) return { tone: "danger", text: days === -1 ? "Atrasado 1 día" : `Atrasado ${-days} días` };
+  if (days === 0) return { tone: "danger", text: "Entrega próxima · hoy" };
+  if (days === 1) return { tone: "danger", text: "Entrega próxima · mañana" };
   if (days <= 5) return { tone: "danger", text: `Entrega próxima · ${days} días` };
   if (days <= 7) return { tone: "warning", text: `Próximo a entregar · ${days} días` };
   return null;

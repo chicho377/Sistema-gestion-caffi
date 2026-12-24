@@ -1,0 +1,85 @@
+.entry {
+  container-type: inline-size;
+}
+
+.fields,
+.amount,
+.pair,
+.search,
+.actions,
+.fields label {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields label {
+  gap: 6px;
+  font-size: 14px;
+}
+
+.fields :is(input, select, textarea) {
+  max-width: 100%;
+  padding: 9px 10px;
+  font-size: 16px;
+}
+
+.fields textarea {
+  min-height: 68px;
+}
+
+.amount {
+  grid-template-columns: minmax(0, 1fr) 90px;
+  align-items: end;
+}
+
+.amount input {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fields summary {
+  color: var(--color-plum);
+  font-size: 14px;
+  padding-block: 10px;
+}
+
+.fields details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.linkOrder {
+  border-block: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.linkOrder .pair {
+  margin: 8px 0 16px;
+}
+
+.hint {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.hint svg { margin-top: 2px; }
+.fields details .hint { margin: 8px 0; }
+.search { align-items: end; }
+
+@container (min-width: 560px) {
+  .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search { grid-template-columns: minmax(0, 1fr) auto; }
+  .actions {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+  }
+  .fields button { justify-self: start; }
+}

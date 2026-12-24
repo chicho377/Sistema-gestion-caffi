@@ -86,7 +86,8 @@ function Fields({ fields, value = {} }: { fields: Field[]; value?: Row }) {
             <input
               disabled={!ready}
               name={f.name}
-              type={f.type ?? "text"}
+              id={f.name === "hourly_rate" ? "valor-hora" : undefined}
+              type={f.name === "phone" ? "tel" : f.type ?? "text"}
               readOnly={f.name === "unit" && value.inventory_unit_locked === true}
               aria-labelledby={fieldGroup + "-" + f.name}
               defaultValue={String(value[f.name] ?? "")}
@@ -103,6 +104,7 @@ function Fields({ fields, value = {} }: { fields: Field[]; value?: Row }) {
               inputMode={f.type === "number" ? "decimal" : undefined}
             />
           )}
+          {f.name === "hourly_rate" && <small>Necesario para iniciar el cronómetro. Cambiarlo no altera las horas ya registradas.</small>}
           {f.name === "unit" && value.inventory_unit_locked === true && <small>Unidad congelada por movimientos de inventario.</small>}
         </label>
       ))}

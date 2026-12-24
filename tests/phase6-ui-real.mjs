@@ -9,7 +9,7 @@ try{
  await mkdir('test-results/phase6-ui',{recursive:true});
  for(const [role,u] of [['admin',admin],['member',member]])for(const width of [320,375,768,1024,1440]){
   await u.page.setViewportSize({width,height:1000});await u.page.emulateMedia({reducedMotion:'reduce'});
-  for(const route of ['/dashboard','/reportes?kind=inventory','/reportes?kind=hours']){
+  for(const route of ['/dashboard?view=summary','/reportes?kind=inventory','/reportes?kind=hours']){
    const r=await u.page.goto(base+route);check(r.status()===200,role+' UI '+route+' '+width);
    await u.page.getByRole('button',{name:'Aplicar filtros'}).waitFor();
    check(await u.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),role+' sin overflow '+route+' '+width);

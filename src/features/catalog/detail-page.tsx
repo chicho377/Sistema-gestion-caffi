@@ -1,7 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { DailyOrders, dailyColumns, type DailyOrder } from "@/components/daily-orders";
+import { ArrowLeft, Plus } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { catalogs, isCatalog, uuid, type Row } from "@/features/catalog/schema";
@@ -78,6 +79,8 @@ export default async function CatalogDetail({
     relations = result.data ?? [];
     images = photos.data ?? [];
   }
+  const recent = catalog === "clientes" && row ? await client.from("quotes_read")
+    .select(dailyColumns).eq("client_id", id).order("created_at", {ascending:false}).limit(3) : null;
   return (
     <>
       <Link className="back-link" href={"/" + catalog}>
@@ -98,7 +101,7 @@ export default async function CatalogDetail({
             </span>
           )}
         </div>
-        {row && (
+        {catalog === "clientes" && !!row?.is_active ? <Link href={`/pedidos/nuevo?client=${id}`} className="button primary"><Plus size={18}/>Nuevo pedido</Link> : row && (
           <StatusButton
             kind={catalog}
             id={id}
@@ -121,10 +124,13 @@ export default async function CatalogDetail({
           {catalog === "clientes" && row && (
             <section className="panel">
               <h2>Historial de pedidos</h2>
-              <p className="muted">
-                Todavía no hay pedidos disponibles. El historial se mostrará
-                cuando se habilite ese módulo.
-              </p>
+              {recent?.error ? <p role="alert">No se pudieron cargar los pedidos.</p> :
+                recent?.data?.length ? <DailyOrders rows={recent.data as DailyOrder[]}/> :
+                <p className="muted">Este cliente aún no tiene pedidos.</p>}
+              <Link className="text-link" href={`/pedidos?client=${id}`}>Ver todos sus pedidos</Link>
+              {!!row.is_active && <details><summary>Gestionar cliente</summary>
+                <StatusButton kind={catalog} id={id} active/>
+              </details>}
             </section>
           )}
           {catalog === "materiales" && (

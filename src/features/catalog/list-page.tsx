@@ -39,7 +39,7 @@ export default async function CatalogPage({
         ? query.or("name.ilike.%" + q + "%,sku.ilike.%" + q + "%")
         : catalog === "materiales"
           ? query.or("name.ilike.%" + q + "%,code.ilike.%" + q + "%")
-          : query.ilike("name", "%" + q + "%");
+          : catalog === "clientes" ? query.or(`name.ilike.%${q}%,phone.ilike.%${q}%,email.ilike.%${q}%`) : query.ilike("name", "%" + q + "%");
   if (state !== "all") query = query.eq("is_active", state === "active");
   const { data, error, count } = await query
     .order("name")
@@ -87,8 +87,7 @@ export default async function CatalogPage({
       </div>
       {catalog === "materiales" && (
         <p className="message">
-          Catálogo de materiales. Las existencias y movimientos estarán
-          disponibles en una fase posterior.
+          Consulta las existencias y movimientos en <Link className="underline" href="/inventario">Inventario</Link>.
         </p>
       )}
       <form className="catalog-search panel" method="get">
@@ -101,7 +100,7 @@ export default async function CatalogPage({
                 ? "Nombre o SKU"
                 : catalog === "materiales"
                   ? "Nombre o código"
-                  : "Nombre"
+                  : catalog === "clientes" ? "Nombre, teléfono o correo" : "Nombre"
             }
             defaultValue={q}
           />
@@ -208,6 +207,7 @@ export default async function CatalogPage({
                     </span>
                   </td>
                   <td>
+                    {catalog==="clientes" && row.is_active && <Link className="text-link" href={`/pedidos/nuevo?client=${row.id}`}>Nuevo pedido</Link>}
                     <Link
                       className="button secondary"
                       href={"/" + catalog + "/" + row.id}

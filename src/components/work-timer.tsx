@@ -1,42 +1,418 @@
 "use client";
-import Link from 'next/link';
-import {useCallback,useEffect,useRef,useState,useTransition} from 'react';
-import {useRouter} from 'next/navigation';
-import {Play,Pause,Square,Timer,Plus,X} from 'lucide-react';
-import Swal from 'sweetalert2';
-import {toast} from 'sonner';
-import {readWork,operateWork,workLines} from '@/features/work/actions';
-import {duration,type WorkRead,type WorkSession,type WorkOperation} from '@/features/work/types';
-import {orderStates,type Quote} from '@/features/orders/domain';
 
-function useWork(order:string|null,initial?:WorkRead){
- const [data,setData]=useState(initial),[error,setError]=useState(''),[tick,setTick]=useState(0);const anchor=useRef(0),sequence=useRef(0);
- const refresh=useCallback(async()=>{const current=++sequence.current;try{const r=await readWork(order);if(current!==sequence.current)return;if(r.error){setError(r.error);return;}setData(r.data);anchor.current=performance.now();setTick(0);setError('');}catch{setError('Sin conexión: estado pendiente de verificar.');}},[order]);
- useEffect(()=>{const first=setTimeout(()=>void refresh(),0);const sync=()=>{if(document.visibilityState==='visible')void refresh();};const every=setInterval(sync,15000);const clock=setInterval(()=>setTick(Math.max(0,Math.floor((performance.now()-anchor.current)/1000))),1000);window.addEventListener('focus',sync);window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('sigca-work-changed',sync);return()=>{clearTimeout(first);clearInterval(every);clearInterval(clock);window.removeEventListener('focus',sync);window.removeEventListener('online',sync);document.removeEventListener('visibilitychange',sync);window.removeEventListener('sigca-work-changed',sync);};},[refresh]);
- return {data,error,refresh,seconds:(s:WorkSession)=>s.elapsed_seconds+(s.status==='running'&&!error?tick:0)};
+import Link from "next/link";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, ChevronRight, History, Pause, Play, Plus, Settings2, Square, Timer, X } from "lucide-react";
+import Swal from "sweetalert2";
+import { toast } from "sonner";
+import { readWork, operateWork, workLines } from "@/features/work/actions";
+import { duration, type WorkRead, type WorkSession, type WorkOperation } from "@/features/work/types";
+import { orderStates, type Quote } from "@/features/orders/domain";
+import "./work-timer.css";
+
+export type OrderOption = Pick<Quote, "id" | "production_status" | "requested_delivery_date"> & {
+  order_number: string | null;
+  client_name: string | null;
+};
+type Line = {id: string; product_name_snapshot: string; is_active: boolean};
+type TeamMember = {id: string; full_name: string; status: string};
+type Controls = {userId: string; admin: boolean};
+const names = {running: "Trabajando", paused: "En pausa", finished: "Finalizada"};
+const notices = {
+  start: "Cronómetro iniciado", pause: "Cronómetro pausado", resume: "Cronómetro reanudado",
+  finish: "Tiempo guardado", correct: "Sesión corregida", historical: "Sesión guardada",
+};
+const date = (value: string) => new Intl.DateTimeFormat("es-CR", {
+  timeZone: "America/Costa_Rica", dateStyle: "short", timeStyle: "medium", hourCycle: "h23",
+}).format(new Date(value));
+const day = (value: string) => new Intl.DateTimeFormat("es-CR", {
+  timeZone: "America/Costa_Rica", day: "numeric", month: "short",
+}).format(new Date(value + "T12:00:00Z"));
+const local = (value: string | null) => value ? new Date(new Date(value).getTime()-6*3600000).toISOString().slice(0,23) : "";
+const instant = (value: string) => value ? value + "-06:00" : null;
+
+// Only the server's elapsed_seconds is persisted. The interval animates that reading.
+function useWork(order: string | null, initial?: WorkRead, enabled = true) {
+  const [data, setData] = useState(initial);
+  const [error, setError] = useState("");
+  const [tick, setTick] = useState(0);
+  const anchor = useRef<number | null>(null);
+  const sequence = useRef(0);
+  const running = data?.sessions.some((s) => s.status === "running");
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    const current = ++sequence.current;
+    try {
+      const result = await readWork(order);
+      if (current !== sequence.current) return;
+      if (!result.data) {
+        setError(result.error || "No se pudo verificar el cronómetro.");
+        return;
+      }
+      setData(result.data);
+      anchor.current = performance.now();
+      setTick(0);
+      setError("");
+      return result.data;
+    } catch {
+      if (current === sequence.current) setError("Sin conexión. Vuelve a consultar el cronómetro cuando recuperes la señal.");
+    }
+  }, [enabled, order]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const first = setTimeout(sync, 0);
+    const interval = setInterval(sync, 15000);
+    window.addEventListener("focus", sync);
+    window.addEventListener("online", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("online", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [refresh, enabled]);
+
+  useEffect(() => {
+    if (!running || error) return;
+    anchor.current ??= performance.now();
+    const clock = setInterval(() => {
+      if (anchor.current !== null) setTick(Math.max(0, Math.floor((performance.now()-anchor.current)/1000)));
+    }, 1000);
+    return () => clearInterval(clock);
+  }, [running, error]);
+
+  return {
+    data, error, refresh,
+    seconds: (s: WorkSession) => s.elapsed_seconds + (s.status === "running" && !error ? tick : 0),
+  };
 }
-export function WorkIndicator(){const {data,error,seconds}=useWork(null);const s=data?.sessions[0];if(!s&&!error)return null;return <aside className="work-indicator"><Timer size={18}/><Link href={s?`/tiempo?order=${s.order_id}`:'/tiempo'}>{s?`${data?.active_order_number??'Pedido activo'} · ${s.status==='paused'?'En pausa':'Trabajando'} · ${duration(seconds(s))}`:'Verificar cronómetro'}</Link>{error&&<span role="status">Sin sincronizar</span>}</aside>;}
-const local=(value:string|null)=>value?new Date(new Date(value).getTime()-6*3600000).toISOString().slice(0,23):'';
-const instant=(value:string)=>value?value+'-06:00':null;
-const date=(v:string)=>new Intl.DateTimeFormat('es-CR',{timeZone:'America/Costa_Rica',dateStyle:'short',timeStyle:'medium'}).format(new Date(v));
-type OrderOption={id:string;order_number:string|null;production_status:string};
-type Line={id:string;product_name_snapshot:string;is_active:boolean};
-export function WorkPanel({initial,order,orders,lines,userId,admin,workers,rates,initialLine}:{initial:WorkRead;order:OrderOption|null;orders:OrderOption[];lines:Line[];userId:string;admin:boolean;workers:{id:string;full_name:string;status:string}[];rates:Record<string,string>;initialLine?:string}){
- const {data,error:readError,refresh,seconds}=useWork(order?.id??null,initial);const [error,setError]=useState(''),[pending,start]=useTransition();const router=useRouter();
- const request=useRef<{signature:string;id:string}|null>(null);const newSession=useRef<string|null>(null);
- function run(operation:WorkOperation,target:string,revision:number|null,payload:Record<string,unknown>){
- const signature=JSON.stringify({operation,target,revision,payload});if(request.current?.signature!==signature)request.current={signature,id:crypto.randomUUID()};const id=request.current.id;
- setError('');start(async()=>{try{const r=await operateWork(id,operation,target,revision,payload);if(r.error){setError(r.error);await refresh();return;}request.current=null;newSession.current=null;toast.success('Sesión guardada');await refresh();window.dispatchEvent(new Event('sigca-work-changed'));router.refresh();}catch{setError('Acción no confirmada. Recarga el estado antes de reintentar.');}});
- }
- async function action(op:WorkOperation,s:WorkSession){let reason:string|undefined;if(s.user_id!==userId){const result=await Swal.fire({title:op==='pause'?'Pausar sesión ajena':'Finalizar sesión ajena',input:'textarea',inputLabel:'Motivo obligatorio',inputAttributes:{maxlength:'1000'},inputValidator:v=>!v.trim()?'Indica un motivo':undefined,showCancelButton:true,confirmButtonText:'Confirmar',cancelButtonText:'Volver',confirmButtonColor:'#A70459'});if(!result.isConfirmed)return;reason=result.value;}else if(op==='finish'){const r=await Swal.fire({title:'Finalizar sesión',text:'El tiempo trabajado quedará en el historial.',showCancelButton:true,confirmButtonText:'Finalizar',cancelButtonText:'Volver',confirmButtonColor:'#A70459'});if(!r.isConfirmed)return;}run(op,s.id,s.revision,reason?{reason}:{});}
- return <div className="quote-form" aria-busy={pending}><label>Pedido<select aria-label="Pedido para control de horas" value={order?.id??''} onChange={e=>router.push(e.target.value?`/tiempo?order=${e.target.value}`:'/tiempo')}><option value="">Mi sesión actual</option>{orders.map(o=><option key={o.id} value={o.id}>{o.order_number??o.id} · {orderStates[o.production_status as Quote["production_status"]]}</option>)}</select></label>
- {(error||readError)&&<p role="alert" className="message error">{error||readError} <button className="button secondary" onClick={()=>void refresh()}>Recargar estado</button></p>}
- {!data?.can_start&&<p className="message">Falta configurar una tarifa válida. Administración debe completarla para habilitar el inicio.</p>}
- {order&&<section className="panel"><h2>Trabajar en este pedido</h2>{order.production_status!=='in_production'&&<p className="message">Solo se inicia o reanuda cuando el pedido está En producción.</p>}<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);newSession.current??=crypto.randomUUID();run('start',newSession.current,null,{order_id:order.id,order_item_id:f.get('line')||null,activity:f.get('activity')||null});}}><fieldset className="quote-fields" disabled={pending}><label>Línea opcional<select name="line" defaultValue={initialLine??''}><option value="">Pedido completo</option>{lines.map(l=><option key={l.id} value={l.id}>{l.product_name_snapshot}{!l.is_active?' (histórica)':''}</option>)}</select></label><label>Actividad<input name="activity" maxLength={1000} placeholder="Tejido, ensamblaje, acabados…"/></label><button className="button primary" disabled={!data?.can_start||order.production_status!=='in_production'}><Play size={18}/>Iniciar</button></fieldset></form></section>}
- <section className="panel"><h2>{order?'Historial de trabajo':'Mi sesión actual'}</h2>{order&&<p className="message" data-testid="work-total">Tiempo acumulado del pedido: <strong>{duration((data?.sessions??[]).reduce((total,s)=>total+seconds(s),0))}</strong></p>}<p className="muted">Tiempo servidor: {data?.server_now?date(data.server_now):'Consultando…'}. Las pausas no cuentan como trabajo.</p>
- {!data?.sessions.length?<p className="message">Todavía no hay sesiones en esta vista.</p>:<div className="catalog-table-wrap"><table className="catalog-table"><thead><tr><th>Persona / actividad</th><th>Intervalo</th><th>Estado / tiempo</th>{admin&&<th>Tarifa histórica</th>}<th>Acciones</th></tr></thead><tbody>{data.sessions.map(s=><tr key={s.id}><td data-label="Persona">{s.worker_name}<small>{s.activity||'Sin actividad indicada'}</small></td><td data-label="Intervalo">{date(s.started_at)}<small>{s.finished_at?date(s.finished_at):'Abierta'}</small><details><summary>Pausas ({s.pauses.length})</summary>{s.pauses.map((p,i)=><p key={p.id??i}>{date(p.paused_at)} → {p.resumed_at?date(p.resumed_at):'En pausa'}</p>)}</details></td><td data-label="Estado">{{running:'Trabajando',paused:'En pausa',finished:'Finalizada'}[s.status]}<strong className="work-clock">{duration(seconds(s))}</strong></td>{admin&&<td data-label="Tarifa">{rates[s.id]?`₡${rates[s.id]} / hora`:'Consultar al recargar'}</td>}<td><div className="order-actions">{s.status!=='finished'&&(s.user_id===userId||admin)&&<>{s.status==='running'&&<button className="button secondary" disabled={pending} onClick={()=>void action('pause',s)}><Pause size={18}/>Pausar</button>}{s.status==='paused'&&s.user_id===userId&&<button className="button secondary" disabled={pending} onClick={()=>void action('resume',s)}><Play size={18}/>Reanudar</button>}<button className="button secondary" disabled={pending} onClick={()=>void action('finish',s)}><Square size={18}/>Finalizar</button></>}</div>{admin&&s.status==='finished'&&<details><summary>Corregir sesión</summary><WorkEdit key={s.id+'-'+s.revision} session={s} orders={orders} lines={lines} workers={workers} pending={pending} onSave={p=>run('correct',s.id,s.revision,p)}/></details>}</td></tr>)}</tbody></table></div>}</section>
- {admin&&order&&<section className="panel"><details><summary>Registrar sesión histórica</summary><WorkEdit orders={orders} lines={lines} workers={workers} pending={pending} defaultOrder={order.id} onSave={p=>{newSession.current??=crypto.randomUUID();run('historical',newSession.current,null,p);}}/></details></section>}
- </div>;
+
+const TimerContext = createContext<ReturnType<typeof useWork> | null>(null);
+
+export function WorkIndicator({children}: {children: ReactNode}) {
+  const clock = useWork(null);
+  const session = clock.data?.sessions[0];
+  return <TimerContext.Provider value={clock}>
+    {(session || clock.error) && <aside className="work-indicator timer-indicator" aria-label="Tu cronómetro">
+      <Link href={session ? `/tiempo?order=${session.order_id}` : "/tiempo"}>
+        {session?.status === "paused" ? <Pause size={18} aria-hidden/> : <Timer size={18} aria-hidden/>}
+        <span>{session ? clock.data?.active_order_number ?? "Pedido activo" : "Verificar cronómetro"}</span>
+        {session && <strong>{duration(clock.seconds(session))}</strong>}
+        <span role="status">{clock.error ? "Sin sincronizar" : session && names[session.status]}</span>
+        <ChevronRight size={16} aria-hidden/>
+      </Link>
+    </aside>}
+    {children}
+  </TimerContext.Provider>;
+}
+
+function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
+  const clock = useContext(TimerContext)!;
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  const request = useRef<{signature: string; id: string} | null>(null);
+  const newSession = useRef<string | null>(null);
+
+  async function refresh() {
+    const [state] = await Promise.all([clock.refresh(), history?.refresh()]);
+    if (state && state.sessions[0]?.id === newSession.current) newSession.current = null;
+  }
+
+  function run(operation: WorkOperation, target: string, revision: number | null, payload: Record<string,unknown>) {
+    const signature = JSON.stringify({operation, target, revision, payload});
+    if (request.current?.signature !== signature) request.current = {signature, id: crypto.randomUUID()};
+    const id = request.current.id;
+    setError("");
+    start(async () => {
+      try {
+        const result = await operateWork(id, operation, target, revision, payload);
+        if (result.error) {
+          setError(result.error);
+          await refresh();
+          return;
+        }
+        request.current = null;
+        newSession.current = null;
+        toast.success(notices[operation]);
+        await refresh();
+        router.refresh();
+      } catch {
+        setError("Acción no confirmada. Recarga el estado antes de reintentar.");
+      }
+    });
+  }
+
+  async function control(op: "pause" | "resume" | "finish", session: WorkSession) {
+    let reason: string | undefined;
+    if (session.user_id !== userId) {
+      const result = await Swal.fire({
+        title: op === "pause" ? "Pausar sesión ajena" : "Finalizar sesión ajena",
+        text: `Esta acción afecta a ${session.worker_name}.`,
+        input: "textarea", inputLabel: "Motivo obligatorio", inputAttributes: {maxlength: "1000"},
+        inputValidator: (v) => !v.trim() ? "Indica un motivo" : undefined,
+        showCancelButton: true, confirmButtonText: "Confirmar", cancelButtonText: "Volver",
+        confirmButtonColor: "#A70459",
+      });
+      if (!result.isConfirmed) return;
+      reason = result.value;
+    } else if (op === "finish") {
+      const result = await Swal.fire({
+        title: "Finalizar sesión", text: "Se guardará el tiempo trabajado sin contar las pausas.",
+        showCancelButton: true, confirmButtonText: "Finalizar", cancelButtonText: "Volver", confirmButtonColor: "#A70459",
+      });
+      if (!result.isConfirmed) return;
+    }
+    run(op, session.id, session.revision, reason ? {reason} : {});
+  }
+
+  function create(operation: "start" | "historical", payload: Record<string,unknown>) {
+    newSession.current ??= crypto.randomUUID();
+    run(operation, newSession.current, null, payload);
+  }
+
+  const message = error || history?.error || clock.error;
+  const warning = message && <div role="alert" className="message error timer-error">
+    <p>{message}</p>
+    <button type="button" className="button secondary" disabled={pending} onClick={() => {
+      setError("");
+      void refresh();
+    }}>Recargar estado</button>
+  </div>;
+  return {clock, create, run, control, pending, warning, userId};
+}
+
+type Actions = ReturnType<typeof useTimerActions>;
+
+function SetupHint({admin}: {admin: boolean}) {
+  return <div className="timer-setup">
+    <p>Falta configurar una tarifa válida para iniciar el cronómetro.</p>
+    {admin ? <Link href="/configuracion#valor-hora"><Settings2 size={17} aria-hidden/>Configurar valor por hora</Link>
+      : <p>Pide a la persona administradora que la configure.</p>}
+  </div>;
+}
+
+function SessionButtons({session, actions}: {session: WorkSession; actions: Actions}) {
+  const {pending, control, userId} = actions;
+  const own = session.user_id === userId;
+  const pause = session.status === "running";
+  return <div className="timer-actions">
+    {(own || pause) && <button type="button" className={own ? "button primary" : "button secondary"}
+      disabled={pending} onClick={() => void control(pause ? "pause" : "resume", session)}>
+      {pause ? <Pause size={18} aria-hidden/> : <Play size={18} aria-hidden/>}
+      {pause ? "Pausar" : "Reanudar"}
+    </button>}
+    <button type="button" className="button secondary" disabled={pending} onClick={() => void control("finish", session)}>
+      <Square size={16} aria-hidden/>Finalizar
+    </button>
+  </div>;
+}
+
+function ActiveSession({session, actions, lines}: {session: WorkSession; actions: Actions; lines: Line[]}) {
+  const line = lines.find((item) => item.id === session.order_item_id);
+  return <>
+    <div className="timer-display" data-state={session.status}>
+      <span role="status">{names[session.status]}</span>
+      <strong role="timer" aria-label="Tiempo trabajado" className="work-clock">{duration(actions.clock.seconds(session))}</strong>
+      <span>{session.activity || line?.product_name_snapshot || "Sesión actual"}</span>
+    </div>
+    <SessionButtons session={session} actions={actions}/>
+  </>;
+}
+
+function StartForm({orderId, lines, actions, initialLine, compact}: {
+  orderId: string; lines: Line[]; actions: Actions; initialLine?: string; compact?: boolean;
+}) {
+  const ready = actions.clock.data?.can_start;
+  const optional = <>
+    <label>Producto
+      <select name="line" defaultValue={initialLine ?? ""}>
+        <option value="">Pedido completo</option>
+        {lines.map((line) => <option key={line.id} value={line.id}>
+          {line.product_name_snapshot}{!line.is_active ? " (histórica)" : ""}
+        </option>)}
+      </select>
+    </label>
+    <label>Actividad
+      <input name="activity" maxLength={1000} placeholder="Tejido, acabados…"/>
+    </label>
+  </>;
+  return <form className="timer-start" onSubmit={(e) => {
+    e.preventDefault();
+    const fields = new FormData(e.currentTarget);
+    actions.create("start", {order_id: orderId, order_item_id: fields.get("line") || null, activity: fields.get("activity") || null});
+  }}>
+    {compact ? <details>
+      <summary>Producto o actividad opcional</summary>
+      <div className="timer-fields">{optional}</div>
+    </details> : <div className="timer-fields">{optional}</div>}
+    <button className="button primary" disabled={actions.pending || !ready}>
+      <Play size={18} aria-hidden/>Iniciar
+    </button>
+  </form>;
+}
+
+export function OrderTimer({orderId, lines, userId, admin}: Controls & {orderId: string; lines: Line[]}) {
+  const actions = useTimerActions(userId);
+  const {clock, pending, warning} = actions;
+  const session = clock.data?.sessions[0];
+  return <section className="panel timer-focus" aria-busy={pending}>
+    <h2><Timer size={22} aria-hidden/>Cronómetro</h2>
+    {warning}
+    {!clock.data && !clock.error && <p role="status">Consultando tu sesión…</p>}
+    {session?.order_id === orderId ? <ActiveSession session={session} actions={actions} lines={lines}/>
+      : session ? <div className="timer-setup">
+        <p>Finaliza el cronómetro de {clock.data?.active_order_number ?? "tu otro pedido"} antes de iniciar este.</p>
+        <Link href={`/tiempo?order=${session.order_id}`}>Ver sesión abierta<ArrowRight size={16} aria-hidden/></Link>
+      </div> : clock.data && <>
+        {!clock.data.can_start ? <SetupHint admin={admin}/> : <p className="muted">Inicia para todo el pedido o elige un producto.</p>}
+        <StartForm orderId={orderId} lines={lines} actions={actions} compact/>
+      </>}
+    <Link className="timer-history-link" href={`/tiempo?order=${orderId}`}>
+      <History size={18} aria-hidden/>Ver historial de horas
+    </Link>
+  </section>;
+}
+
+function OrderPicker({orders, order}: {orders: OrderOption[]; order: OrderOption | null}) {
+  const router = useRouter();
+  const active = orders.filter((item) => item.production_status === "in_production");
+  return <section className="panel timer-picker">
+    <h2>{order ? "Consultar otro pedido" : "Elige un pedido"}</h2>
+    {!order && (active.length ? <>
+      <p className="muted">En producción, por fecha de entrega</p>
+      <div className="timer-choices">
+        {active.slice(0, 4).map((item) => <Link key={item.id} href={`/tiempo?order=${item.id}`}>
+          <div><strong>{item.client_name || "Sin nombre"}</strong>
+            <small>{item.order_number} · Entrega {day(item.requested_delivery_date)}</small>
+          </div>
+          <ChevronRight size={20} aria-hidden/>
+        </Link>)}
+      </div>
+    </> : <div className="timer-setup">
+      <p>Aún no hay pedidos en producción. Abre uno confirmado y pásalo a producción para medir el tiempo.</p>
+      <Link href="/pedidos">Ir a pedidos<ArrowRight size={16} aria-hidden/></Link>
+    </div>)}
+    {orders.length > 0 && <label>Todos los pedidos e historiales
+      <select aria-label="Pedido para control de horas" value={order?.id ?? ""} onChange={(event) =>
+        router.push(event.target.value ? `/tiempo?order=${event.target.value}` : "/tiempo")}>
+        <option value="">Selecciona un pedido</option>
+        {orders.map((item) => <option key={item.id} value={item.id}>
+          {item.order_number ?? item.id} · {item.client_name} · {orderStates[item.production_status]}
+        </option>)}
+      </select>
+    </label>}
+  </section>;
+}
+
+export function WorkPanel({initial, order, orders, lines, userId, admin, workers, rates, initialLine}: Controls & {
+  initial?: WorkRead;
+  order: OrderOption | null;
+  orders: OrderOption[];
+  lines: Line[];
+  workers: TeamMember[];
+  rates: Record<string,string>;
+  initialLine?: string;
+}) {
+  const history = useWork(order?.id ?? null, initial, Boolean(order));
+  const actions = useTimerActions(userId, history);
+  const {pending, clock, warning} = actions;
+  const session = clock.data?.sessions[0];
+  const current = session && orders.find((item) => item.id === session.order_id);
+  const sessions = history.data?.sessions ?? [];
+  const workingHere = session && (!order || session.order_id === order.id);
+
+  return <div className="timer-page" aria-busy={pending}>
+    {warning}
+    {workingHere ? <section className="panel timer-focus">
+      <h2><Timer size={22} aria-hidden/>{current?.client_name || "Mi sesión actual"}</h2>
+      <span>{current?.order_number ?? clock.data?.active_order_number}</span>
+      <ActiveSession actions={actions} session={session} lines={lines}/>
+      {!order && <Link className="timer-history-link" href={`/tiempo?order=${session.order_id}`}>
+        <History size={18} aria-hidden/>Ver historial de horas
+      </Link>}
+    </section> : order ? <section className="panel timer-focus">
+      <h2><Timer size={22} aria-hidden/>{order.client_name || "Control de horas"}</h2>
+      <span className="muted">{order.order_number} · {orderStates[order.production_status]}</span>
+      {order.production_status !== "in_production" ? <p>Solo puedes iniciar el cronómetro cuando el pedido está en producción.</p>
+        : session ? <div className="timer-setup">
+          <p>Ya tienes abierta una sesión para {current?.order_number ?? "otro pedido"}.</p>
+          <Link href={`/tiempo?order=${session.order_id}`}>Ver sesión abierta<ArrowRight size={16} aria-hidden/></Link>
+        </div> : <>
+          {clock.data && !clock.data.can_start && <SetupHint admin={admin}/>}
+          {clock.data?.can_start && <p className="muted">Puedes iniciar de inmediato. El producto y la actividad son opcionales.</p>}
+          <StartForm orderId={order.id} actions={actions} lines={lines} initialLine={initialLine}/>
+        </>}
+    </section> : clock.data && !clock.data.can_start && <SetupHint admin={admin}/>}
+    {order && <>
+      <section className="panel timer-history">
+        <h2><History size={22} aria-hidden/>Historial de trabajo</h2>
+        {history.data && <div data-testid="work-total" className="timer-total">
+          <span>Tiempo acumulado del pedido</span>
+          <strong>{duration(sessions.reduce((total, item) => total + history.seconds(item), 0))}</strong>
+        </div>}
+        <p className="muted">Las pausas no cuentan. Horas de Costa Rica.</p>
+        {!sessions.length ? <p className="message">Todavía no hay sesiones en este pedido.</p>
+          : <div className="catalog-table-wrap">
+            <table className="catalog-table">
+              <thead><tr>
+                <th>Persona y actividad</th><th>Inicio y fin</th><th>Tiempo</th>
+                {admin && <><th>Tarifa histórica</th><th>Acciones</th></>}
+              </tr></thead>
+              <tbody>
+                {sessions.map((item) => <tr key={item.id}>
+                  <td data-label="Persona">
+                    <strong>{item.worker_name}</strong>
+                    <small>{item.activity || "Sin actividad indicada"}</small>
+                    <small>{item.order_item_id ? lines.find((line) => line.id === item.order_item_id)?.product_name_snapshot : "Pedido completo"}</small>
+                  </td>
+                  <td data-label="Inicio y fin">
+                    {date(item.started_at)}
+                    <small>{item.finished_at ? date(item.finished_at) : "Abierta"}</small>
+                    {item.pauses.length > 0 && <details>
+                      <summary>Pausas ({item.pauses.length})</summary>
+                      {item.pauses.map((pause, index) => <p key={pause.id ?? index}>
+                        {date(pause.paused_at)} → {pause.resumed_at ? date(pause.resumed_at) : "En pausa"}
+                      </p>)}
+                    </details>}
+                  </td>
+                  <td data-label="Tiempo">
+                    <span>{names[item.status]}</span>
+                    <strong className="work-clock">{duration(history.seconds(item))}</strong>
+                  </td>
+                  {admin && <>
+                    <td data-label="Tarifa">{rates[item.id] ? `₡${rates[item.id]} / hora` : "Consultar al recargar"}</td>
+                    <td>
+                      {item.status === "finished" ? <details>
+                        <summary>Corregir sesión</summary>
+                        <WorkEdit key={item.id + "-" + item.revision} session={item} orders={orders} lines={lines}
+                          workers={workers} pending={pending} onSave={(data) => actions.run("correct", item.id, item.revision, data)}/>
+                      </details> : item.user_id !== userId
+                        ? <SessionButtons session={item} actions={actions}/>
+                        : <span className="muted">Tu sesión actual</span>}
+                    </td>
+                  </>}
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
+      </section>
+      {admin && <section className="panel timer-history">
+        <details><summary>Registrar sesión histórica</summary>
+          <WorkEdit orders={orders} lines={lines} workers={workers} pending={pending}
+            defaultOrder={order.id} onSave={(data) => actions.create("historical", data)}/>
+        </details>
+      </section>}
+    </>}
+    <OrderPicker orders={orders} order={order}/>
+  </div>;
 }
 function WorkEdit({session,orders,lines,workers,pending,defaultOrder,onSave}:{session?:WorkSession;orders:OrderOption[];lines:Line[];workers:{id:string;full_name:string;status:string}[];pending:boolean;defaultOrder?:string;onSave:(p:Record<string,unknown>)=>void}){
  const [lineOptions,setLineOptions]=useState(lines),[selectedLine,setSelectedLine]=useState(session?.order_item_id??''),[loadingLines,setLoadingLines]=useState(false);

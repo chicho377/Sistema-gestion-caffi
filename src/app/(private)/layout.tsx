@@ -1,3 +1,4 @@
+import "./daily.css";
 import { requireProfile } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
 import { createClient } from "@/lib/supabase/server";

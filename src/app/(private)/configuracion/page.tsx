@@ -60,7 +60,7 @@ export default async function Settings() {
               Formato de pedido: <strong>{data.order_number_format}</strong>
             </p>
             <p className="muted">
-              Reinicio anual. No se generan pedidos en esta fase.
+              El número se asigna al confirmar el pedido. El consecutivo se reinicia cada año.
             </p>
           </section>
         </aside>

@@ -1,96 +1,347 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Plus, Save, Ban, ImagePlus, RotateCcw } from "lucide-react";
+import { Plus, Save, Ban, ImagePlus, RotateCcw, UserRoundPlus, X, Check, Minus, ReceiptText, UserRound, ShoppingBag, CircleAlert, ChevronDown } from "lucide-react";
 import Swal from "sweetalert2";
 import { toast } from "sonner";
 import { saveQuote, cancelQuote, operateOrder } from "@/features/orders/actions";
 import { uploadQuoteFile } from "@/features/orders/files";
 import { totals, money, validateDates, type Quote, type QuoteLine, type ClientOption, type ProductOption, type QuoteFile } from "@/features/orders/domain";
 
-export function QuoteForm({ order, initialLines, clients, products, admin, today }: { order: Quote; initialLines: QuoteLine[]; clients: ClientOption[]; products: ProductOption[]; admin: boolean; today: string }) {
+import { saveCatalog } from "@/features/catalog/actions";
+import "./quote-form.css";
+
+type QuoteFormProps = {
+  order: Quote;
+  initialLines: QuoteLine[];
+  clients: ClientOption[];
+  products: ProductOption[];
+  admin: boolean;
+  today: string;
+  hasValidPayments?: boolean;
+};
+
+function QuickClient({ dialog, onCreated }: {
+  dialog: React.RefObject<HTMLDialogElement | null>;
+  onCreated: (client: ClientOption) => void;
+}) {
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const name = String(data.get("name")).trim();
+    if (!name) return setError("Escribe el nombre del cliente.");
+    setError("");
+    start(async () => {
+      try {
+        const result = await saveCatalog("clientes", null, data);
+        if (!result.id || result.error) {
+          setError(result.error ?? "No se pudo crear el cliente.");
+          return;
+        }
+        onCreated({ id: result.id, name, is_active: true });
+        dialog.current?.close();
+        toast.success("Cliente guardado y seleccionado");
+      } catch {
+        setError("Se perdió la conexión. Comprueba si el cliente ya aparece antes de volver a guardarlo.");
+      }
+    });
+  }
+
+  return (
+    <dialog ref={dialog} className="quick-client" aria-labelledby="quick-client-title"
+      onCancel={(event) => { if (pending) event.preventDefault(); }}
+      onClose={() => { dialog.current?.querySelector("form")?.reset(); setError(""); }}>
+      <form onSubmit={submit} aria-busy={pending}>
+        <div className="quick-client-heading">
+          <h2 id="quick-client-title">Nuevo cliente</h2>
+          <button type="button" aria-label="Cerrar" className="icon-button" disabled={pending}
+            onClick={() => dialog.current?.close()}><X size={20}/></button>
+        </div>
+        <p>Se guardará en Clientes. Tu pedido seguirá abierto con lo que ya escribiste.</p>
+        <label>Nombre del cliente
+          <input name="name" maxLength={120} required autoComplete="off" disabled={pending}/>
+        </label>
+        <label>Teléfono / WhatsApp (opcional)
+          <input name="phone" type="tel" maxLength={25} autoComplete="off" disabled={pending}/>
+        </label>
+        {error && <p role="alert" className="message error">{error}</p>}
+        <button className="button primary" disabled={pending}><Check size={18}/>{pending ? "Guardando…" : "Guardar y seleccionar"}</button>
+      </form>
+    </dialog>
+  );
+}
+
+function LineEditor({ line, index, pending, editable, stored, amount, update, remove }: {
+  line: QuoteLine;
+  index: number;
+  pending: boolean;
+  editable: boolean;
+  stored: boolean;
+  amount?: string;
+  update: (patch: Partial<QuoteLine>) => void;
+  remove: () => void;
+}) {
+  const number = index + 1;
+  const qty = Number(line.quantity);
+  const [more, setMore] = useState(Boolean(line.notes || line.customization || /[1-9]/.test(line.discount_amount)));
+  return (
+    <fieldset className={`quote-line ${line.is_active ? "" : "quote-line-inactive"}`} disabled={!editable || pending}>
+      <legend>Pieza {number} · {line.product_id ? line.product_sku_snapshot || "Catálogo" : "Personalizada"}{!line.is_active && " · Inactiva"}</legend>
+      <div className="piece-fields">
+        <label>Nombre de la pieza
+          <input id={`piece-${number}`} aria-label={`Nombre línea ${number}`} placeholder="Ej. Conejito tejido" value={line.product_name_snapshot}
+            readOnly={!!line.product_id} required maxLength={120} onChange={(e) => update({ product_name_snapshot: e.target.value })}/>
+        </label>
+        <div className="piece-price">
+          <div>
+            <label htmlFor={`qty-${number}`}>Cantidad</label>
+            <div className="piece-stepper">
+              {editable && <button type="button" aria-label={`Restar una unidad de la línea ${number}`} disabled={!(qty > 1)}
+                onClick={() => update({ quantity: String(qty - 1) })}><Minus size={16}/></button>}
+              <input id={`qty-${number}`} aria-label={`Cantidad línea ${number}`} inputMode="numeric" pattern="[1-9][0-9]*" required
+                maxLength={10} value={line.quantity} onChange={(e) => update({ quantity: e.target.value })}/>
+              {editable && <button type="button" aria-label={`Sumar una unidad a la línea ${number}`} disabled={!(qty < 2147483647)}
+                onClick={() => update({ quantity: String(qty + 1) })}><Plus size={16}/></button>}
+            </div>
+          </div>
+          <label>Precio unitario CRC
+            <input aria-label={`Precio línea ${number}`} inputMode="decimal" required value={line.unit_price}
+              onFocus={(e) => e.target.select()} onChange={(e) => update({ unit_price: e.target.value.replace(",", ".") })}/>
+          </label>
+        </div>
+        <details open={more} onToggle={(event) => setMore(event.currentTarget.open)}>
+          <summary>Personalización, descuento y notas <ChevronDown size={17}/></summary>
+          <div className="piece-fields">
+          <label>Descuento CRC
+            <input aria-label={`Descuento línea ${number}`} inputMode="decimal" required value={line.discount_amount}
+              onFocus={(e) => e.target.select()} onChange={(e) => update({ discount_amount: e.target.value.replace(",", ".") })}/>
+          </label>
+            <label>Personalización
+              <textarea aria-label={`Personalización línea ${number}`} placeholder="Colores, tamaño, bordado…" rows={2} maxLength={3000}
+                value={line.customization} onChange={(e) => update({ customization: e.target.value })}/>
+            </label>
+            <label>Descripción
+              <textarea aria-label={`Descripción línea ${number}`} value={line.description_snapshot} readOnly={!!line.product_id} rows={2}
+                maxLength={3000} onChange={(e) => update({ description_snapshot: e.target.value })}/>
+            </label>
+            <label>Notas de esta pieza
+              <textarea aria-label={`Notas línea ${number}`} rows={2} maxLength={3000} value={line.notes} onChange={(e) => update({ notes: e.target.value })}/>
+            </label>
+          </div>
+        </details>
+      </div>
+      <div className="quote-line-footer">
+        <strong>{line.is_active ? "Total" : "Fuera del total"} · {amount ? money(amount) : "Revisa los importes"}</strong>
+        {editable && <button type="button" className="piece-toggle" onClick={() => update({ is_active: !line.is_active })}>
+          {line.is_active ? <Ban size={16}/> : <RotateCcw size={16}/>} {line.is_active ? "Quitar" : "Recuperar"} pieza {number}
+        </button>}
+        {editable && !stored && !line.is_active && <button type="button" className="piece-toggle" onClick={remove}>
+          <X size={16}/>Descartar pieza sin guardar
+        </button>}
+      </div>
+    </fieldset>
+  );
+}
+
+export function QuoteForm({order, initialLines, clients, products, admin, today, hasValidPayments}: QuoteFormProps) {
   const router = useRouter();
-  const [lines, setLines] = useState(initialLines);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [orderId] = useState(order.id);
+  const [clientId, setClientId] = useState(order.client_id);
+  const [newClients, setNewClients] = useState<ClientOption[]>([]);
+  const [originalLines] = useState(initialLines);
+  const [lines, setLines] = useState(originalLines);
   const [discount, setDiscount] = useState(order.discount_amount);
   const [date, setDate] = useState(order.order_date);
+  const [requested, setRequested] = useState(order.requested_delivery_date);
+  const [notes, setNotes] = useState(order.notes);
   const [product, setProduct] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+
+  const quote = order.production_status === "quote";
   const editable = order.production_status !== "cancelled";
   const financialEditable = editable && order.production_status !== "delivered";
+  const clientEditable = editable && (quote || (admin && !hasValidPayments));
   const historical = admin && date < today;
+  const changed = clientId !== order.client_id || discount !== order.discount_amount ||
+    date !== order.order_date || requested !== order.requested_delivery_date ||
+    notes !== order.notes || lines !== originalLines;
+  const availableClients = [...newClients.filter((c) => !clients.some((v) => v.id === c.id)), ...clients]
+    .filter((c) => c.id === order.client_id || (clientEditable && (c.is_active || historical)));
+  const availableProducts = products.filter((p) => p.is_active || historical);
+  const selectedProduct = availableProducts.find((p) => p.id === product);
+  const active = lines.filter((l) => l.is_active);
   let preview: ReturnType<typeof totals> | null = null;
   let previewError = "";
   try { preview = totals(lines, discount); } catch (e) { previewError = (e as Error).message; }
-  function update(id: string, patch: Partial<QuoteLine>) { setLines((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row)); }
+
   function addLine() {
-    const p = products.find((p) => p.id === product);
-    setLines((rows) => [...rows, { id: crypto.randomUUID(), product_id: p?.id ?? null, product_sku_snapshot: p?.sku ?? null, product_name_snapshot: p?.name ?? "", description_snapshot: p?.description ?? "", quantity: "1", unit_price: p?.base_price ?? "0", discount_amount: "0", customization: "", notes: "", is_active: true }]);
+    const p = selectedProduct;
+    const id = crypto.randomUUID();
+    setLines((rows) => [...rows, {
+      id, product_id: p?.id ?? null, product_sku_snapshot: p?.sku ?? null,
+      product_name_snapshot: p?.name ?? "", description_snapshot: p?.description ?? "",
+      quantity: "1", unit_price: p?.base_price ?? "0", discount_amount: "0",
+      customization: "", notes: "", is_active: true,
+    }]);
     setProduct("");
+    const field = p ? `qty-${lines.length + 1}` : `piece-${lines.length + 1}`;
+    requestAnimationFrame(() => document.getElementById(field)?.focus());
   }
-  return <form className="quote-form" onSubmit={(event) => {
-    event.preventDefault(); setError(""); const data = new FormData(event.currentTarget);
-    const requested = String(data.get("requested_delivery_date"));
-    try { totals(lines, discount); validateDates(date, requested, admin, order.revision ? order.order_date : undefined); } catch (e) { setError((e as Error).message); return; }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const data = new FormData(event.currentTarget);
+    if (!availableClients.some((client) => client.id === clientId)) {
+      setError("Elige un cliente disponible para la fecha del pedido.");
+      return;
+    }
+    try {
+      totals(lines, discount);
+      validateDates(date, requested, admin, order.revision ? order.order_date : undefined);
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     start(async () => {
-      const payload = { client_id: String(data.get("client_id")), order_date: date, requested_delivery_date: requested, notes: String(data.get("notes") ?? ""), discount_amount: discount,
-        items: lines.map((line) => ({ id: line.id, product_id: line.product_id, product_name_snapshot: line.product_name_snapshot, description_snapshot: line.description_snapshot, quantity: line.quantity, unit_price: line.unit_price, discount_amount: line.discount_amount, customization: line.customization, notes: line.notes, is_active: line.is_active })) };
+      const payload = {
+        client_id: clientId, order_date: date, requested_delivery_date: requested, notes,
+        discount_amount: discount,
+        items: lines.map((line) => ({
+          id: line.id, product_id: line.product_id, product_name_snapshot: line.product_name_snapshot,
+          description_snapshot: line.description_snapshot, quantity: line.quantity,
+          unit_price: line.unit_price, discount_amount: line.discount_amount, customization: line.customization,
+          notes: line.notes, is_active: line.is_active,
+        })),
+      };
       try {
-        const result = order.production_status === "quote" ? await saveQuote(order.id, order.revision, payload) : await operateOrder("amend_order", order.id, order.revision, { ...payload, reason: String(data.get("reason") ?? ""), zero_reason: String(data.get("zero_reason") ?? "") });
-        if (result.error) { setError(result.error); return; }
-        toast.success(order.production_status === "quote" ? "Cotización guardada" : "Pedido actualizado"); router.push("/pedidos/" + result.id); router.refresh();
-      } catch { setError("No se pudo conectar. Tus cambios siguen en pantalla; verifica el pedido antes de reintentar."); }
+        const result = quote ? await saveQuote(orderId, order.revision, payload)
+          : await operateOrder("amend_order", orderId, order.revision, {
+            ...payload, reason: String(data.get("reason") ?? ""), zero_reason: String(data.get("zero_reason") ?? ""),
+          });
+        if (result.error || !result.id) {
+          setError(result.error ?? "No se pudo guardar. Comprueba los datos antes de reintentar.");
+          return;
+        }
+        toast.success(quote ? "Cotización guardada" : "Pedido actualizado");
+        router.push("/pedidos/" + result.id);
+        router.refresh();
+      } catch {
+        setError("No se pudo conectar. Tus cambios siguen en pantalla. Verifica el pedido antes de reintentar.");
+      }
     });
-  }}>
-    <section className="panel">
-      <h2>El encargo</h2>
-      <fieldset disabled={!editable || pending} className="quote-fields">
-        <label>Cliente<select name="client_id" required defaultValue={order.client_id}>
-          <option value="">Selecciona un cliente</option>
-          {clients.filter((c) => (admin || order.production_status === "quote" || c.id === order.client_id) && (c.is_active || c.id === order.client_id || historical)).map((c) => <option key={c.id} value={c.id}>{c.name}{!c.is_active ? " · Inactivo" : ""}</option>)}
-        </select></label>
-        <label>Fecha del pedido<input name="order_date" type="date" required max={today} min={admin ? undefined : (order.order_date < today ? order.order_date : today)} value={date} readOnly={!admin} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>Entrega solicitada<input name="requested_delivery_date" type="date" required min={date} defaultValue={order.requested_delivery_date} /></label>
-        <label className="quote-wide">Observaciones<textarea name="notes" rows={3} maxLength={3000} defaultValue={order.notes} /></label>
-      </fieldset>
-      {admin && historical && <p className="muted">Registro histórico autorizado. La fecha real de creación se conserva automáticamente.</p>}
-    </section>
-    <section className="panel">
-      <h2>Puntadas de este encargo</h2>
-      <p className="muted">Los precios y detalles guardados se conservan aunque cambie el catálogo.</p>
-      {!lines.length && <p className="message">Todavía no hay líneas. Puedes guardar la cotización y completarla después.</p>}
-      <div className="quote-lines">
-        {lines.map((line, index) => <fieldset key={line.id} className={`quote-line ${line.is_active ? "" : "quote-line-inactive"}`} disabled={!financialEditable || pending}>
-          <legend>Línea {index + 1} · {line.product_id ? line.product_sku_snapshot || "Catálogo" : "Personalizada"}{line.is_active ? "" : " · Inactiva"}</legend>
-          <div className="quote-fields">
-            <label className="quote-wide">Nombre<input aria-label={`Nombre línea ${index + 1}`} value={line.product_name_snapshot} readOnly={!!line.product_id} required maxLength={120} onChange={(e) => update(line.id, { product_name_snapshot: e.target.value })} /></label>
-            <label className="quote-wide">Descripción<textarea aria-label={`Descripción línea ${index + 1}`} value={line.description_snapshot} readOnly={!!line.product_id} maxLength={3000} onChange={(e) => update(line.id, { description_snapshot: e.target.value })} /></label>
-            <label>Cantidad<input aria-label={`Cantidad línea ${index + 1}`} inputMode="numeric" pattern="[1-9][0-9]*" required value={line.quantity} onChange={(e) => update(line.id, { quantity: e.target.value })} /></label>
-            <label>Precio unitario CRC<input aria-label={`Precio línea ${index + 1}`} inputMode="decimal" required value={line.unit_price} onChange={(e) => update(line.id, { unit_price: e.target.value.replace(",", ".") })} /></label>
-            <label>Descuento CRC<input aria-label={`Descuento línea ${index + 1}`} inputMode="decimal" required value={line.discount_amount} onChange={(e) => update(line.id, { discount_amount: e.target.value.replace(",", ".") })} /></label>
-            <label>Personalización<textarea aria-label={`Personalización línea ${index + 1}`} maxLength={3000} value={line.customization} onChange={(e) => update(line.id, { customization: e.target.value })} /></label>
-            <label>Notas<textarea aria-label={`Notas línea ${index + 1}`} maxLength={3000} value={line.notes} onChange={(e) => update(line.id, { notes: e.target.value })} /></label>
+  }
+
+  return <>
+    <form id="quote-editor" onInvalidCapture={event => {if (event.target instanceof HTMLElement) { const fold = event.target.closest("details"); if (fold) fold.open = true; }}} className="quote-form quote-editor" data-unsaved={changed} onSubmit={submit} aria-busy={pending}>
+      <div className="quote-body">
+        <section className="panel">
+          <h2><UserRound size={21}/>Cliente y entrega</h2>
+          <fieldset className="piece-fields" disabled={!editable || pending}>
+            <div className="quote-client-picker">
+              <label>Cliente
+                <select name="client_id" required value={clientId} disabled={!clientEditable}
+                  onChange={(event) => setClientId(event.target.value)}>
+                  <option value="">{availableClients.length ? "Selecciona un cliente" : "Aún no hay clientes"}</option>
+                  {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}{!c.is_active ? " · Inactivo" : ""}</option>)}
+                </select>
+              </label>
+              {clientEditable && <button type="button" className="button secondary" aria-haspopup="dialog"
+                onClick={() => dialog.current?.showModal()}><UserRoundPlus size={17}/>Nuevo cliente</button>}
+            </div>
+            {editable && !quote && admin && hasValidPayments && <p className="quote-tip">Hay pagos registrados. El cliente ya no se puede cambiar.</p>}
+            {admin && editable && !quote && clientId !== order.client_id && (
+              <label>Motivo del cambio de cliente<textarea name="reason" required maxLength={1000}/></label>
+            )}
+            <label>Entrega solicitada
+              <input name="requested_delivery_date" type="date" required min={date}
+                value={requested} onChange={(event) => setRequested(event.target.value)}/>
+            </label>
+            <details open={!!order.notes || order.order_date !== today}>
+              <summary>Notas y fecha del pedido</summary>
+              <div className="piece-fields">
+              <label>Fecha del pedido
+                <input name="order_date" type="date" required max={today} min={admin ? undefined : order.order_date}
+                  value={date} readOnly={!admin} onChange={(event) => setDate(event.target.value)} />
+              </label>
+            {historical && <p className="quote-tip">Registro histórico. La fecha real de creación se conserva.</p>}
+            <label>Observaciones (opcional)
+              <textarea name="notes" rows={2} placeholder="Ej. Entregar en bolsa de regalo" maxLength={3000}
+                value={notes} onChange={(event) => setNotes(event.target.value)}/>
+            </label>
+              </div>
+            </details>
+          </fieldset>
+        </section>
+
+        <section className="panel">
+          <h2><ShoppingBag size={21}/>{editable ? "¿Qué vas a hacer?" : "Piezas del pedido"}</h2>
+          <div className="quote-lines">
+            {lines.map((line, index) => (
+              <LineEditor key={line.id} line={line} index={index} amount={preview?.lines[index]} pending={pending}
+                editable={financialEditable} stored={originalLines.some((l) => l.id === line.id)}
+                update={(patch) => setLines((rows) => rows.map((item) => item.id === line.id ? { ...item, ...patch } : item))}
+                remove={() => setLines((rows) => rows.filter((item) => item.id !== line.id))}/>
+            ))}
           </div>
-          <div className="quote-line-footer"><strong>Total: {preview ? money(preview.lines[index]) : "Revisa los importes"}</strong>
-            {financialEditable && <button type="button" className="button secondary" onClick={() => update(line.id, { is_active: !line.is_active })}>{line.is_active ? <Ban size={16}/> : <RotateCcw size={16}/>} {line.is_active ? "Desactivar" : "Activar"} línea {index + 1}</button>}
-          </div>
-        </fieldset>)}
+          {financialEditable && <div className={availableProducts.length ? "piece-picker" : "piece-picker single-choice"}>
+            {availableProducts.length > 0 && <label>Elige una pieza o crea una a medida
+              <select aria-label="Producto de catálogo" value={selectedProduct?.id ?? ""}
+                onChange={(event) => setProduct(event.target.value)} disabled={pending}>
+                <option value="">Personalizada · sin catálogo</option>
+                {availableProducts.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sku}{p.is_active ? "" : " · Inactivo"}</option>)}
+              </select>
+            </label>}
+            <button type="button" className="button secondary" disabled={pending} onClick={addLine}>
+              <Plus size={18}/>Agregar pieza
+            </button>
+          </div>}
+          {!active.length && <p className="quote-tip">{quote
+            ? "Puedes guardar la cotización sin productos y completarla antes de confirmar."
+            : "Este pedido no tiene productos activos."}</p>}
+        </section>
       </div>
-      {financialEditable && <div className="quote-add"><label>Agregar desde<select aria-label="Producto de catálogo" value={product} onChange={(e) => setProduct(e.target.value)} disabled={pending}>
-        <option value="">Línea personalizada</option>{products.filter((p) => p.is_active || historical).map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.name}{p.is_active ? "" : " · Inactivo"}</option>)}
-      </select></label><button type="button" className="button secondary" disabled={pending} onClick={addLine}><Plus size={18}/>Agregar línea</button></div>}
-    </section>
-    <section className="panel quote-summary">
-      <label>Descuento general CRC<input inputMode="decimal" required disabled={!financialEditable || pending} value={discount} onChange={(e) => setDiscount(e.target.value.replace(",", "."))} /></label>
-      {preview ? <dl><dt>Subtotal</dt><dd>{money(preview.subtotal)}</dd><dt>Total cotizado</dt><dd><strong>{money(preview.total)}</strong></dd></dl> : <p role="alert" className="message error">{previewError}</p>}
-      <p className="muted">Importes en colones. El servidor valida el total y el saldo vigente al guardar.</p>
-      {admin && editable && order.production_status !== "quote" && <label>Motivo del cambio de cliente (si corresponde)<textarea name="reason" maxLength={1000} /></label>}
-      {admin && financialEditable && order.production_status !== "quote" && preview?.total === "0.00" && <label>Motivo de nueva autorización de total cero<textarea name="zero_reason" maxLength={1000} /></label>}
-      {error && <p role="alert" className="message error">{error}</p>}
-      {editable && <button className="button primary" disabled={pending || !preview}><Save size={18}/>{pending ? "Guardando…" : order.production_status === "quote" ? "Guardar cotización" : "Guardar cambios"}</button>}
-    </section>
-  </form>;
+
+      <section className="panel quote-summary">
+        <h2><ReceiptText size={21}/>Resumen</h2>
+        {active.length > 0 && <ul className="piece-list">
+          {active.map((line) => <li key={line.id}><strong>{line.quantity || "—"} ×</strong>{line.product_name_snapshot || "Pieza personalizada"}</li>)}
+        </ul>}
+        <details open={/[1-9]/.test(order.discount_amount)}>
+          <summary>Descuento del pedido</summary>
+          <label>Descuento general CRC
+          <input inputMode="decimal" required disabled={!financialEditable || pending} value={discount}
+            onFocus={(event) => event.target.select()} onChange={(event) => setDiscount(event.target.value.replace(",", "."))}/>
+          </label>
+        </details>
+        {preview ? (
+          <dl aria-live="polite">
+            <dt>Subtotal</dt><dd>{money(preview.subtotal)}</dd>
+            <dt className="piece-total">{quote ? "Total cotizado" : "Total del pedido"}</dt>
+            <dd className="piece-total"><strong>{money(preview.total)}</strong></dd>
+          </dl>
+        ) : <p role="alert" className="message error"><CircleAlert size={16}/>{previewError}</p>}
+        {admin && financialEditable && !quote && preview?.total === "0.00" &&
+          <label>Motivo de nueva autorización de total cero<textarea name="zero_reason" maxLength={1000}/></label>}
+        {error && <p role="alert" className="message error">{error}</p>}
+        {quote && <p className="quote-tip">Al guardar puedes seguir editando. Al confirmar se asigna el número de pedido y puedes registrar pagos.</p>}
+        {editable && <button className="button primary" disabled={pending || !preview}>
+          <Save size={18}/>{pending ? "Guardando…" : quote ? "Guardar cotización" : "Guardar cambios"}
+        </button>}
+      </section>
+    </form>
+    {clientEditable && <QuickClient dialog={dialog} onCreated={(client) => {
+      setNewClients((current) => [...current, client]);
+      setClientId(client.id);
+    }}/>}
+  </>;
 }
 export function CancelQuoteButton({ id, revision }: { id: string; revision: number }) {
   const router = useRouter(); const [pending, start] = useTransition(); const [error, setError] = useState("");

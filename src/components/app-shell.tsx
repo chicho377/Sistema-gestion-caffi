@@ -11,16 +11,9 @@ import {
   Menu,
   X,
   LogOut,
-  ShieldCheck,
-  Package,
   Timer,
-  Truck,
-  Layers,
-  Shapes,
-  Settings,
-  Wallet,
-  Receipt,
 } from "lucide-react";
+import { WorkspaceNav } from "./workspace-nav";
 import { WorkIndicator } from "./work-timer";
 import { Brand } from "./brand";
 import { logout } from "@/features/auth/actions";
@@ -72,85 +65,13 @@ export function AppShell({
       document.removeEventListener("visibilitychange", check);
     };
   }, [router]);
-  const nav = (
-    <nav aria-label="Navegación principal" className="side-links">
-      <span className="nav-caption">MI ESPACIO</span>
-      <Link
-        className={path === "/dashboard" ? "active" : ""}
-        href="/dashboard"
-        onClick={() => setOpen(false)}
-      >
-        <House size={20} />
-        Inicio
-      </Link>
-      <Link href="/tiempo" onClick={() => setOpen(false)}><Timer size={20}/>Tiempo</Link>
-      <Link href="/envios" onClick={() => setOpen(false)}><Truck size={20}/>Envíos</Link>
-
-      {[
-        [ClipboardList, "Pedidos", "/pedidos"],
-        [UsersRound, "Clientes", "/clientes"],
-        [Package, "Productos", "/productos"],
-        [Layers, "Materiales", "/materiales"],
-        [Package, "Inventario", "/inventario"],
-        [Shapes, "Categorías", "/categorias"],
-        [Receipt, role === "admin" ? "Gastos" : "Mis gastos", "/gastos"],
-      ].map(([Icon, label, href]) => {
-        const ItemIcon = Icon as typeof House;
-        return (
-          <Link
-            key={String(href)}
-            href={String(href)}
-            className={path.startsWith(String(href)) ? "active" : ""}
-            onClick={() => setOpen(false)}
-          >
-            <ItemIcon size={20} />
-            {String(label)}
-          </Link>
-        );
-      })}
-      <Link
-        className={path === "/mas" ? "active" : ""}
-        href="/mas"
-        onClick={() => setOpen(false)}
-      >
-        <Ellipsis size={20} />
-        Más
-      </Link>
-      <Link href="/reportes" onClick={() => setOpen(false)}><ClipboardList size={20}/>Reportes</Link>
-      {role === "admin" && (
-        <>
-          <span className="nav-caption">ADMINISTRACIÓN</span>
-          <Link href="/costeo" onClick={() => setOpen(false)}><Wallet size={20}/>Costeo y rentabilidad</Link>
-          <Link href="/ingresos-manuales" className={path.startsWith("/ingresos-manuales") ? "active" : ""} onClick={() => setOpen(false)}><Wallet size={20}/>Ingresos manuales</Link>
-          <Link
-            href="/configuracion"
-            className={path === "/configuracion" ? "active" : ""}
-            onClick={() => setOpen(false)}
-          >
-            <Settings size={20} />
-            Configuración
-          </Link>
-          <Link
-            className={path === "/usuarios" ? "active" : ""}
-            href="/usuarios"
-            onClick={() => setOpen(false)}
-          >
-            <ShieldCheck size={20} />
-            Usuarios
-          </Link>
-        </>
-      )}
-    </nav>
-  );
+  const nav = <WorkspaceNav admin={role==="admin"} path={path} close={() => setOpen(false)}/>;
   return (
     <div className="app-frame">
       <aside className="desktop-sidebar">
         <Brand />
         {nav}
-        <div className="sidebar-note">
-          <span className="handwritten">Puntada a puntada.</span>
-          <p>Un espacio para cuidar lo que creas.</p>
-        </div>
+
       </aside>
       <div className="workspace">
         <header className="topbar">
@@ -172,7 +93,7 @@ export function AppShell({
               />
             )}
             {businessName}
-            <span>Tu taller, en un solo lugar</span>
+            <span>Mi taller</span>
           </div>
           <div className="account">
             <span className="avatar" aria-hidden>
@@ -196,7 +117,7 @@ export function AppShell({
           </div>
         </header>
         <main id="main-content" className="workspace-main">
-          <WorkIndicator />{children}
+          <WorkIndicator>{children}</WorkIndicator>
         </main>
         <footer className="workspace-footer">
           SIGCA <span>·</span> Hecho para acompañar tu creatividad
@@ -233,6 +154,9 @@ export function AppShell({
           <ClipboardList size={22} />
           Pedidos
         </Link>
+        <Link href="/tiempo" aria-current={path === "/tiempo" ? "page" : undefined}>
+          <Timer size={22}/>Tiempo
+        </Link>
         <Link
           href="/clientes"
           aria-current={path.startsWith("/clientes") ? "page" : undefined}
@@ -240,7 +164,7 @@ export function AppShell({
           <UsersRound size={22} />
           Clientes
         </Link>
-        <Link aria-current={path === "/mas" ? "page" : undefined} href="/mas">
+        <Link aria-current={!/^\/(dashboard|pedidos|tiempo|clientes)(\/|$)/.test(path) ? "page" : undefined} href="/mas">
           <Ellipsis size={22} />
           Más
         </Link>

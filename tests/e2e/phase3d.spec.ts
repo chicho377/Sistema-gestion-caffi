@@ -10,13 +10,13 @@ test("3D simulada: loading, vacío, error de lectura y recuperación", async ({ 
     await request.post("http://127.0.0.1:54329/test/catalog-state", { data: { delay: 2500 } });
     await page.goto("/gastos", { waitUntil: "commit" });
     await expect(page.getByRole("status").filter({ hasText: "Cargando…" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Todavía no hay gastos" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Todavía no hay gastos" })).toBeVisible({ timeout: 20000 });
     await request.post("http://127.0.0.1:54329/test/catalog-state", { data: { fail: true } });
     await page.goto("/gastos", { waitUntil: "commit" });
     await expect(page.getByRole("heading", { name: "No pudimos cargar esta página" })).toBeVisible({ timeout: 20000 });
     await request.post("http://127.0.0.1:54329/test/catalog-state", { data: {} });
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Todavía no hay gastos" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Todavía no hay gastos" })).toBeVisible({ timeout: 20000 });
     const id = "96000000-0000-4000-8000-000000000001";
     await request.post("http://127.0.0.1:54329/test/expense-preview", { data: { expense: {
       id, category_id: "96000000-0000-4000-8000-000000000002", revision: 1,

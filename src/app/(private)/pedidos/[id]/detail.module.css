@@ -1,0 +1,159 @@
+.detail,
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.header {
+  gap: 8px;
+  justify-items: start;
+}
+
+.header > *,
+.detail > * {
+  max-width: 100%;
+  min-width: 0;
+  margin-block: 0;
+}
+
+.back,
+.customer,
+.delivery,
+.row,
+.tools a {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.back,
+.customer {
+  min-height: 44px;
+  color: var(--color-primary-dark);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.customer {
+  font-weight: 600;
+  font-size: 17px;
+  color: var(--color-plum);
+}
+
+.customer:hover,
+.back:hover {
+  text-decoration: underline;
+}
+
+.row {
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.delivery {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.delivery time {
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.status {
+  color: var(--color-plum);
+  background: var(--color-soft);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.status[data-state="cancelled"] {
+  background: var(--color-surface-pink);
+  color: var(--color-muted);
+}
+
+.items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 0 0 12px;
+  margin: 4px 0 0;
+  border-inline-start: 3px solid var(--color-soft);
+  overflow-wrap: anywhere;
+}
+
+.items p,
+.notes {
+  white-space: pre-line;
+  font-size: 14px;
+  margin: 0;
+}
+
+.items p {
+  color: var(--color-muted);
+}
+
+.timer {
+  scroll-margin-block-start: 96px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tools a {
+  min-height: 48px;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  flex: 1 1 152px;
+  justify-content: center;
+  color: var(--color-plum);
+  text-align: center;
+  font-weight: 500;
+}
+
+.tools svg,
+.fold > summary svg {
+  color: var(--color-primary-dark);
+}
+
+.tools a:is(:hover,:focus-visible) {
+  border-color: var(--color-primary);
+}
+
+.fold > summary {
+  color: var(--color-plum);
+  border-bottom: 1px solid var(--color-border);
+  padding: 14px 4px;
+}
+
+.cancel {
+  justify-self: end;
+}
+
+.cancel button {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+@media(min-width: 768px) {
+  .detail {
+    gap: 24px;
+  }
+
+  .row:has(.customer) {
+    justify-content: start;
+    gap: 24px;
+  }
+}

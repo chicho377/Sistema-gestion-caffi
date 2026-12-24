@@ -1,15 +1,21 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, CalendarDays, Calculator, ChevronRight, Clock3, ClipboardList, History, PackageOpen, Pencil, ReceiptText, Truck } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/features/catalog/schema";
 import { QuoteForm, CancelQuoteButton, QuoteFiles } from "@/components/quote-form";
 import { businessDate, type Quote, type QuoteLine, type ClientOption, type ProductOption, type QuoteFile } from "@/features/orders/domain";
-import { OrderOperations } from "@/components/order-operations";
+import { OrderHistory, OrderOperations } from "@/components/order-operations";
+import { OrderTimer } from "@/components/work-timer";
+import styles from "./detail.module.css";
 import { orderStates, type Payment, type PaymentSummary, type OrderEvent } from "@/features/orders/domain";
 import { QuoteAlert } from "@/features/orders/alert";
-export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function QuotePage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ client?: string }>;
+}) {
   const actor = await requireProfile(); const { id } = await params; const fresh = id === "nuevo";
   if (!fresh && !uuid.test(id)) notFound();
   const client = await createClient(); const today = businessDate();
@@ -56,14 +62,120 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     }
   }
   const [clients, products] = await Promise.all([options<ClientOption>("clients","id,name,is_active"),options<ProductOption>("quote_products_read","id,name,sku,description,base_price,is_active")]);
-  return <><Link className="text-link" href="/pedidos">Volver a pedidos</Link><div className="page-heading"><div><span className="eyebrow">TU PRÓXIMA CREACIÓN</span><h1>{fresh ? "Nueva cotización" : order.order_number ?? (order.production_status === "cancelled" ? "Cotización cancelada" : "Cotización")}</h1>{!fresh && <p className="muted">{orderStates[order.production_status]} · Referencia interna: {order.id}</p>}</div>{!fresh && order.production_status === "quote" && <CancelQuoteButton id={id} revision={order.revision}/>}</div>
-    <QuoteAlert date={order.requested_delivery_date} status={order.production_status} today={today}/>
-    {!fresh && <Link className="button secondary" href={`/gastos?order=${id}`}>{actor.role === "admin" ? "Gastos vinculados al pedido" : "Mis gastos de este pedido"}</Link>}
-    {!fresh && <Link className="button secondary" href={`/inventario/operaciones?order=${id}`}>Materiales: consumos y devoluciones</Link>}
-    {!fresh && order.confirmed_at && <section className="panel"><h2>Entrega</h2><Link className="button secondary" href={`/envios?order=${id}`}>Envío o retiro del pedido</Link></section>}
-    {!fresh && order.confirmed_at && <section className="panel"><h2>Horas de trabajo</h2><Link className="button secondary" href={`/tiempo?order=${id}`}>Cronómetro e historial del pedido</Link><div className="order-actions">{lines.filter(l=>l.is_active).map(l=><Link className="text-link" key={l.id} href={`/tiempo?order=${id}&line=${l.id}`}>{order.production_status === 'cancelled' || order.production_status === 'delivered' ? 'Ver horas' : 'Trabajar'}: {l.product_name_snapshot}</Link>)}</div></section>}
-    {order.cancel_reason && <p className="message">Cancelada: {order.cancel_reason}. El historial se conserva; no se permite reactivarla.</p>}
-    {summary && <OrderOperations key={order.id + "-operations-" + order.revision} order={order} summary={summary} payments={payments} history={history} admin={actor.role === "admin"} defaultDeposit={defaultDeposit}/>}
-    <QuoteForm key={`${order.id}-${order.revision}`} order={order} initialLines={lines} clients={clients} products={products} admin={actor.role === "admin"} today={today}/>
-    {!fresh && <QuoteFiles id={id} files={files} editable={order.production_status !== "cancelled"}/>}</>;
+  if (fresh) {
+    const { client: selected } = await searchParams;
+    if (selected && clients.some(c => c.id === selected && c.is_active)) order.client_id = selected;
+  }
+  const admin = actor.role === "admin";
+  const form = (
+    <QuoteForm key={fresh ? `new-${order.client_id}` : `${order.id}-${order.revision}`}
+      order={order} initialLines={lines} clients={clients} products={products} admin={admin} today={today}
+      hasValidPayments={payments.some(p => p.status === "valid")} />
+  );
+  const back = <Link className={styles.back} href="/pedidos"><ArrowLeft size={18}/>Volver a pedidos</Link>;
+  if (fresh) return (
+    <>
+      <header className={styles.header}>
+        {back}
+        <h1>Nuevo pedido</h1>
+        <p className="muted">Guarda una cotización y confírmala cuando el cliente acepte.</p>
+      </header>
+      {form}
+    </>
+  );
+
+  const state = order.production_status;
+  const active = lines.filter(line => line.is_active);
+  const title = order.order_number ?? (state === "cancelled" ? "Cotización cancelada" : "Cotización");
+  const delivery = new Intl.DateTimeFormat("es-CR", { dateStyle: "long", timeZone: "UTC" })
+    .format(new Date(order.requested_delivery_date));
+  const item = (line: QuoteLine) => (
+    <li key={line.id}>
+      <strong>{line.quantity} × {line.product_name_snapshot}</strong>
+      {line.customization && <p>{line.customization}</p>}
+      {line.notes && <p>{line.notes}</p>}
+    </li>
+  );
+  return (
+    <div className={styles.detail}>
+      <header className={styles.header}>
+        <div className={styles.row}>
+          {back}
+          <span className={styles.status} data-state={state}>{orderStates[state]}</span>
+        </div>
+        <h1>{title}</h1>
+        <div className={styles.row}>
+          <Link className={styles.customer} href={`/clientes/${order.client_id}`}>
+            {order.client_snapshot.name}<ChevronRight size={16}/>
+          </Link>
+          <div className={styles.delivery}>
+            <CalendarDays size={17}/>
+            <span>Entrega solicitada <time dateTime={order.requested_delivery_date}>{delivery}</time></span>
+          </div>
+        </div>
+        <QuoteAlert date={order.requested_delivery_date} status={state} today={today}/>
+        {active.length > 0 && <ul className={styles.items}>{active.slice(0, 2).map(item)}</ul>}
+        {active.length > 2 && <details>
+          <summary>Ver el resto del pedido ({active.length - 2})</summary>
+          <ul className={styles.items}>{active.slice(2).map(item)}</ul>
+        </details>}
+        {order.notes && <p className={styles.notes}>{order.notes}</p>}
+        {order.cancel_reason && <p className="message">
+          <strong>Motivo de cancelación</strong> · {order.cancel_reason}
+        </p>}
+      </header>
+
+      {summary && <OrderOperations key={order.id + "-operations-" + order.revision}
+        order={order} summary={summary} payments={payments} admin={admin} defaultDeposit={defaultDeposit} hasItems={active.length > 0}>
+        {state === "in_production" && (
+          <div id="tiempo" className={styles.timer}>
+            <OrderTimer orderId={id} lines={lines} userId={actor.id} admin={admin}/>
+          </div>
+        )}
+      </OrderOperations>}
+
+      <nav className={styles.tools} aria-label="En este pedido">
+        {order.confirmed_at && (
+          <Link href={`/envios?order=${id}`}><Truck size={19}/>Envío o retiro</Link>
+        )}
+        {order.confirmed_at && state !== "in_production" && (
+          <Link href={`/tiempo?order=${id}`}><Clock3 size={19}/>Historial de horas</Link>
+        )}
+        <Link href={`/gastos?order=${id}`}><ReceiptText size={19}/>{admin ? "Gastos del pedido" : "Mis gastos"}</Link>
+        <Link href={`/inventario/operaciones?order=${id}`} aria-label="Materiales: consumos y devoluciones">
+          <PackageOpen size={19}/>Materiales
+        </Link>
+        {admin && <Link href={`/costeo?order=${id}`}><Calculator size={19}/>Costeo</Link>}
+      </nav>
+      {order.confirmed_at && state !== "in_production" && active.length > 0 && (
+        <details className={styles.fold}>
+          <summary><Clock3 size={18}/>Ver horas por producto</summary>
+          {active.map(l => (
+            <Link className="text-link" key={l.id} href={`/tiempo?order=${id}&line=${l.id}`}>
+              Ver horas · {l.product_name_snapshot}
+            </Link>
+          ))}
+        </details>
+      )}
+      {state === "quote" ? form : (
+        <details className={styles.fold} key={order.revision}>
+          <summary>
+            {state === "cancelled" ? <ClipboardList size={18}/> : <Pencil size={18}/>}
+            {state === "cancelled" ? "Detalle guardado" : "Ver y editar el pedido"}
+          </summary>
+          {form}
+        </details>
+      )}
+      <details className={styles.fold} open={files.some(file => file.is_active)}>
+        <summary>Fotos y referencias ({files.filter(file => file.is_active).length})</summary>
+        <QuoteFiles id={id} files={files} editable={state !== "cancelled"}/>
+      </details>
+      <details className={styles.fold}>
+        <summary><History size={18}/>Historial del pedido</summary>
+        <OrderHistory history={history}/>
+        <p className="muted small">Referencia interna · {id}</p>
+      </details>
+      {state === "quote" && <div className={styles.cancel}><CancelQuoteButton id={id} revision={order.revision}/></div>}
+    </div>
+  );
 }

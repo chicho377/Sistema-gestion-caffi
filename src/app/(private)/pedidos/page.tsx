@@ -1,26 +1,87 @@
 import Link from "next/link";
-import { Plus, Search, ClipboardList, ArrowRight } from "lucide-react";
+import { Plus, Search, ClipboardList, Wallet, X } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { businessDate, money, orderStates, type Quote } from "@/features/orders/domain";
-import { QuoteAlert } from "@/features/orders/alert";
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ q?: string; state?: string; page?: string }> }) {
-  await requireProfile(); const params = await searchParams;
-  const q = (params.q ?? "").slice(0,120).replace(/[%_,()\\"]/g, "").trim();
-  const state = Object.keys(orderStates).includes(params.state ?? "") ? params.state! : "all";
-  const page = Math.max(1, Math.min(100000, parseInt(params.page ?? "1") || 1));
-  let query = (await createClient()).from("quotes_read").select("*", { count: "exact" });
-  if (q) query = query.or(`client_snapshot->>name.ilike.%${q}%,notes.ilike.%${q}%,order_number.ilike.%${q}%`);
-  if (state !== "all") query = query.eq("production_status", state);
-  const { data, count, error } = await query.order("created_at", { ascending: false }).order("id").range((page-1)*25,page*25-1);
-  if (error) throw Error("No se pudieron cargar las cotizaciones. Intenta nuevamente.");
-  const rows = (data ?? []) as Quote[];
-  const href = (n: number) => "?" + new URLSearchParams({ q, state, page: String(n) });
-  return <><div className="page-heading"><div><span className="eyebrow">DEL HILO A LA IDEA</span><h1>Pedidos y cotizaciones</h1><p className="muted">Prepara cada encargo a tu ritmo.</p></div><Link className="button primary" href="/pedidos/nuevo"><Plus size={18}/>Nueva cotización</Link></div>
+import { businessDate, orderStates } from "@/features/orders/domain";
+import { uuid } from "@/features/catalog/schema";
+import { DailyOrders, dailyColumns, type DailyOrder } from "@/components/daily-orders";
 
-    <form className="catalog-search panel"><label>Buscar<input name="q" defaultValue={q} placeholder="Cliente, número u observaciones"/></label><label>Estado<select name="state" defaultValue={state}><option value="all">Todos</option>{Object.entries(orderStates).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label><button className="button secondary"><Search size={18}/>Buscar</button></form>
-    {!rows.length ? <section className="panel empty-catalog"><ClipboardList size={36}/><h2>{q || state !== "all" ? "Sin coincidencias" : "Cada creación comienza con una idea"}</h2><p className="muted">Aquí aparecerán tus cotizaciones, sin datos inventados.</p><Link className="button secondary" href="/pedidos/nuevo">Crear cotización</Link></section> :
-      <div className="catalog-table-wrap"><table className="catalog-table"><thead><tr><th>Cliente / referencia</th><th>Entrega solicitada</th><th>Total CRC</th><th>Estado</th><th>Acción</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td data-label="Cliente"><strong>{row.client_snapshot.name}</strong><small>{row.order_number ?? `Ref. ${row.id.slice(0,8)}`}</small></td><td data-label="Entrega">{row.requested_delivery_date}<br/><QuoteAlert date={row.requested_delivery_date} status={row.production_status} today={businessDate()}/></td><td data-label="Total">{money(row.total)}</td><td data-label="Estado"><span className="status-pill">{orderStates[row.production_status]}</span></td><td><Link className="button secondary" href={`/pedidos/${row.id}`}>Ver / editar<ArrowRight size={16}/></Link></td></tr>)}</tbody></table></div>}
-    <nav className="catalog-pagination" aria-label="Paginación">{page>1 && <Link className="button secondary" href={href(page-1)}>Anterior</Link>}<span>Página {page} · {count ?? 0} registros</span>{page*25<(count??0) && <Link className="button secondary" href={href(page+1)}>Siguiente</Link>}</nav>
+type Filters = {q?:string; state?:string; mode?:string; client?:string; page?:string};
+const open = ["quote","confirmed","in_production","ready"];
+const collectible = ["confirmed","in_production","ready","delivered"];
+const options = {all:"Todos los estados",open:"Por entregar",late:"Atrasados",...orderStates};
+
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<Filters> }) {
+  await requireProfile();
+  const params = await searchParams;
+  const text = (value: unknown) => typeof value === "string" ? value : "";
+  const q = text(params.q).slice(0,120).replace(/[%_,()\\"]/g, "").trim();
+  const collect = params.mode === "collect";
+  const person = uuid.test(text(params.client)) ? text(params.client) : "";
+  const states = Object.entries(options).filter(([key])=>!collect || key==="all" || collectible.includes(key));
+  const state = states.find(([key])=>key===params.state)?.[0] ?? "all";
+  const page = Math.max(1,Math.min(100000,parseInt(text(params.page))||1));
+  const client = await createClient();
+  let query = client.from("quotes_read").select(dailyColumns+",total", { count:"exact" });
+  if (q) query = query.or(`client_snapshot->>name.ilike.%${q}%,notes.ilike.%${q}%,order_number.ilike.%${q}%`);
+  if (person) query = query.eq("client_id", person);
+  if (state === "open" || state === "late") {
+    query=query.in("production_status",open).order("requested_delivery_date");
+    if (state==="late") query=query.lt("requested_delivery_date",businessDate());
+  } else if (state !== "all") query = query.eq("production_status",state);
+  else if (collect) query=query.in("production_status",collectible);
+  const {data,count,error}=await query.order("created_at",{ascending:false}).order("id").range((page-1)*25,page*25-1);
+  if (error) throw Error("No se pudieron cargar los pedidos. Intenta nuevamente.");
+  const rows=(data??[]) as unknown as DailyOrder[];
+  const ids=rows.filter(row=>collectible.includes(row.production_status)).map(r=>r.id);
+  const balances:Record<string,string>={};
+  if(ids.length) {
+    const result=await client.from("order_payment_summary").select("order_id,balance").in("order_id",ids);
+    if(result.error) throw Error("No se pudieron consultar los saldos.");
+    for (const row of result.data) balances[row.order_id]=row.balance;
+  }
+  function href(n:number, filter=state, mode=collect) {
+    const search=new URLSearchParams({state:filter});
+    if(mode) search.set("mode","collect");
+    if(q) search.set("q",q);
+    if(person) search.set("client",person);
+    if(n>1) search.set("page",String(n));
+    return "/pedidos?"+search;
+  }
+  const filtered = q || state!=="all" || person || collect || page>1;
+  return <>
+    <div className="page-heading orders-heading">
+      <div><h1>{collect?"Cobrar un pedido":"Pedidos"}</h1>
+        {collect && <p className="muted">Busca al cliente y elige «Registrar pago» en el pedido con saldo.</p>}
+      </div>
+      <Link className="button primary" href={"/pedidos/nuevo"+(person?"?client="+person:"")}><Plus size={18}/>Nuevo pedido</Link>
+    </div>
+    <section className="orders-book panel">
+      <form className="order-finder" key={href(1)}>
+        {collect && <input type="hidden" name="mode" value="collect"/>}
+        {person && <input type="hidden" name="client" value={person}/>}
+        <label>Buscar pedido<input type="search" name="q" maxLength={120} defaultValue={q} placeholder="Nombre, número o nota"/></label>
+        <label>Estado<select name="state" defaultValue={state}>{states.map(([value,label])=>
+          <option key={value} value={value}>{label}</option>)}</select></label>
+        <button className="button secondary"><Search size={18}/>Buscar</button>
+      </form>
+      <nav className="order-filters" aria-label="Vistas de pedidos">
+        {([["all","Todos"],["open","Por entregar"],["quote","Cotizaciones"]] as const).map(([key,title])=>
+          <Link key={key} aria-current={!collect && key===state?"page":undefined} href={href(1,key,false)}>{title}</Link>)}
+        <Link aria-current={collect?"page":undefined} href={href(1,"all",true)}><Wallet size={16}/>Cobrar</Link>
+        {filtered && <Link className="clear-orders" href="/pedidos"><X size={16}/>Quitar filtros</Link>}
+      </nav>
+      {person && <p className="muted">Solo pedidos {rows.length?"de "+rows[0].client_snapshot.name:"del cliente seleccionado"}</p>}
+      {!rows.length ? <div className="agenda-empty">
+        <ClipboardList size={36}/>
+        <h2>{filtered ? "Sin coincidencias" : "Aún no hay pedidos"}</h2>
+        <p>{filtered ? "Prueba otro nombre o quita los filtros." : "Pulsa «Nuevo pedido» para guardar tu primera cotización."}</p>
+      </div> : <DailyOrders rows={rows} balances={balances}/>}
+    </section>
+    {!!count && <nav className="catalog-pagination" aria-label="Paginación">
+      {page>1 && <Link className="button secondary" href={href(page-1)}>Anterior</Link>}
+      <span>Página {page} · {count} {count===1?"registro":"registros"}</span>
+      {page*25<count && <Link className="button secondary" href={href(page+1)}>Siguiente</Link>}
+    </nav>}
   </>;
 }

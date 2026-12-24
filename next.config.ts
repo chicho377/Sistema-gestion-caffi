@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   agentRules: false,
+  // El botón flotante de desarrollo se superpone a Inicio en teléfonos.
+  devIndicators: false,
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "8mb" } },
   // Los enlaces Auth contienen un token de un solo uso en la URL.

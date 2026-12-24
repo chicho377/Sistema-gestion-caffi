@@ -1,5 +1,7 @@
 // Servidor HTTP SOLO de pruebas. No es Supabase real ni se importa desde src.
 import http from "node:http";
+import { timerFixture } from "./timer-fixture.mjs";
+import { dailyFixture } from "./daily-fixture.mjs";
 const identities = {
   admin: {
     id: "00000000-0000-4000-8000-000000000001",
@@ -44,6 +46,8 @@ let catalogFailure = false;
 let catalogDelay = 0;
 let expensePreview = null;
 let dashboardShipments = {};
+const dailyClients = [];
+let daily = null;
 const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "http://localhost:3000");
   res.setHeader(
@@ -67,12 +71,28 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   };
   if (url.pathname === "/health") return reply(200, { ok: true });
+  if (url.pathname === "/test/timer-state") {
+    timerFixture.reset(body);
+    return reply(200, {});
+  }
+  if (url.pathname === "/test/daily-state") {
+    daily = dailyFixture(dailyClients);
+    timerFixture.reset({ can_start: body.can_start === true });
+    return reply(200, {});
+  }
   if (url.pathname === "/test/reset") {
+    daily = null;
+    timerFixture.reset();
     revoked = new Set();
     catalogFailure = false;
     catalogDelay = 0;
     expensePreview = null;
     dashboardShipments = {};
+    dailyClients.length = 0;
+    return reply(200, {});
+  }
+  if (url.pathname === "/test/daily-client") {
+    dailyClients.push(body);
     return reply(200, {});
   }
   if (url.pathname === "/test/dashboard-state") {
@@ -142,6 +162,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     if (!key || revoked.has(key) || identities[key].status !== "active")
       return reply(403, { message: "Forbidden" });
+    if (timerFixture.rpc(url, body, identities[key], reply)) return;
+    if (daily?.rpc(url, body, reply)) return;
     if (url.pathname.endsWith("report_charts")) return reply(200,{monthly:[],categories:[],products:[]});
     if (url.pathname.endsWith("dashboard_query")) {
       const empty={rows:[],count:0,summary:{registros:0},page:1,page_size:8};
@@ -154,6 +176,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/rest/v1/")) {
     if (!key || revoked.has(key)) return reply(403, { message: "Forbidden" });
     const table = url.pathname.split("/").at(-1);
+    if (timerFixture.table(table, req, url, identities[key], reply)) return;
+    if (daily && identities[key].status === "active" && daily.table(table, req, res, url, reply)) return;
     if (expensePreview) {
       if (table === "expenses_read") return reply(200, expensePreview);
       if (table === "expense_categories") {
@@ -179,6 +203,18 @@ const server = http.createServer(async (req, res) => {
             }
           : null,
       );
+    if (table === "clients" && key && !revoked.has(key) && identities[key].status === "active") {
+      if (req.method === "POST") {
+        const row = { ...body, id: crypto.randomUUID(), is_active: true };
+        dailyClients.push(row);
+        return reply(201, { id: row.id });
+      }
+      if (dailyClients.length && !catalogFailure && !catalogDelay) {
+        const filter = url.searchParams.get("id");
+        const rows = dailyClients.filter(c=>!filter || filter === "eq."+c.id);
+        return reply(200, req.headers.accept?.includes("object") ? rows[0] ?? null : rows);
+      }
+    }
     if (table === "exchange_rates")
       return reply(
         200,

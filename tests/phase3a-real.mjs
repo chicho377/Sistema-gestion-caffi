@@ -41,12 +41,15 @@ try{
  await go(member,'/pedidos/nuevo');
  await member.page.locator('select[name=client_id]').selectOption(clientId);
  await member.page.getByLabel('Producto de catálogo').selectOption(productId);
- await member.page.getByRole('button',{name:'Agregar línea'}).click();
+ await member.page.getByRole('button',{name:'Agregar pieza'}).click();
  await member.page.getByLabel('Cantidad línea 1',{exact:true}).fill('2');
+ await member.page.getByText('Personalización, descuento y notas').first().click();
  await member.page.getByLabel('Descuento línea 1',{exact:true}).fill('0.10');
- await member.page.getByRole('button',{name:'Agregar línea'}).click();
+ await member.page.getByRole('button',{name:'Agregar pieza'}).click();
  await member.page.getByLabel('Nombre línea 2',{exact:true}).fill('Personalizada '+prefix);
  await member.page.getByLabel('Precio línea 2',{exact:true}).fill('0.10');
+ await member.page.getByText('Notas y fecha del pedido').click();
+ await member.page.getByText('Descuento del pedido').click();
  await member.page.getByLabel('Descuento general CRC').fill('1.00');
  await member.page.locator('textarea[name=notes]').fill(prefix);
  await member.page.getByRole('button',{name:'Guardar cotización'}).click();
@@ -110,8 +113,9 @@ try{
  const snapshot=(await member.client.from('quote_items_read').select('*').eq('order_id',orderId).eq('product_id',productId).single()).data;
  ok(snapshot?.product_sku_snapshot===prefix&&snapshot.product_name_snapshot===prefix+' producto'&&snapshot.description_snapshot==='Snapshot original'&&cents(snapshot.unit_price)===1250n,'Snapshots SKU/nombre/descripción/precio preservados tras cambiar catálogo');
  ok(true,'Cliente/producto inactivos conservan pedido y snapshots editables');
- await catalogLine.getByRole('button',{name:/Desactivar línea/}).click();await member.page.getByLabel('Descuento general CRC').fill('0');await member.page.getByRole('button',{name:'Guardar cotización'}).click();
+ await catalogLine.getByRole('button',{name:/Quitar pieza/}).click();await member.page.getByLabel('Descuento general CRC').fill('0');await member.page.getByRole('button',{name:'Guardar cotización'}).click();
  await expect.poll(async()=>(await header(orderId)).total).toBe('0.10');ok(true,'Desactivación de línea conserva fila y recalcula total');
+ await member.page.locator('summary').filter({hasText:'Fotos y referencias'}).click();
  await member.page.getByLabel('Imagen de referencia').setInputFiles({name:'falso.png',mimeType:'image/png',buffer:Buffer.from('<svg>no es PNG</svg>')});
  await member.page.getByRole('button',{name:'Guardar referencia'}).click();await expect(member.page.getByRole('alert').filter({hasText:'No se pudo cargar'})).toBeVisible();
  ok(!(await member.client.from('order_files').select('id').eq('order_id',orderId)).data?.length,'Archivo con extensión/MIME falsos rechazado sin metadato');
@@ -152,7 +156,7 @@ try{
  await expect.poll(async()=>(await header(orderId)).notes).toBe(prefix+' edición '+width);
  ok(true,'Edición persistida desde viewport '+width);
  await member.page.screenshot({path:`test-results/phase3a-real-detail-${width}.png`,fullPage:true});
- await go(member,'/pedidos?q='+prefix);await expect(member.page.getByRole('link',{name:'Ver / editar'}).first()).toBeVisible();
+ await go(member,'/pedidos?q='+prefix);await expect(member.page.locator('.order-main-link').filter({hasText:prefix}).first()).toBeVisible();
  ok(await member.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Listado responsive real '+width);
  }
  await admin.client.from('profiles').update({status:'inactive'}).eq('id',member.id);inactive=true;

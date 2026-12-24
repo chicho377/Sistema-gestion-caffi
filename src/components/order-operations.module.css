@@ -1,0 +1,183 @@
+.operations {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.operations > *,
+.card > *,
+.duo > * {
+  min-width: 0;
+}
+
+.operations .card {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(16px, 3vw, 20px);
+  scroll-margin-block-start: 100px;
+}
+
+.card h2,
+.bar,
+.shortcuts {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.card h2 {
+  font-size: clamp(18px, 3vw, 22px);
+  margin: 0;
+}
+
+.card h2 svg,
+.fold > summary svg {
+  color: var(--color-primary-dark);
+}
+
+.bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.bar > strong {
+  font-size: 22px;
+  color: var(--color-primary-dark);
+  overflow-wrap: anywhere;
+}
+
+.duo,
+.fields,
+.pair,
+.fields label,
+.amounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.fields label {
+  gap: 6px;
+  align-content: start;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fields :is(input,select,textarea) {
+  font-size: 16px;
+  max-width: 100%;
+}
+
+.fields details,
+.operations .fold,
+.card details {
+  min-width: 0;
+  font-size: 14px;
+}
+
+.fold > summary {
+  border-bottom: 1px solid var(--color-border);
+  padding: 14px 4px;
+}
+
+.operations summary {
+  color: var(--color-plum);
+  font-size: 14px;
+}
+
+.hint {
+  color: var(--color-muted);
+  margin: 0;
+  font-size: 14px;
+}
+
+.hint strong {
+  color: var(--color-plum);
+}
+
+.callout,
+.status,
+.shortcuts button {
+  background: var(--color-surface-pink);
+  color: var(--color-plum);
+  font-size: 13px;
+  margin: 0;
+}
+
+.callout {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+}
+
+.status {
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-weight: 500;
+}
+
+.shortcuts {
+  flex-wrap: wrap;
+}
+
+.shortcuts button {
+  border: 1px solid var(--color-soft);
+  border-radius: 14px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--color-primary-dark);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.shortcuts button:hover {
+  border-color: var(--color-primary);
+}
+
+.amounts {
+  grid-template-columns: repeat(auto-fit, minmax(min(104px, 100%), 1fr));
+  font-variant-numeric: tabular-nums;
+}
+
+.amounts > div:last-child {
+  color: var(--color-primary-dark);
+}
+
+.amounts dt {
+  font-size: 13px;
+}
+
+.amounts dd {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.payments {
+  table-layout: fixed;
+}
+
+.payments td {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .operations {
+    gap: 20px;
+  }
+
+  .pair,
+  .duo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .fields > button,
+  .card > button {
+    justify-self: start;
+  }
+}

@@ -1,0 +1,46 @@
+.timer-page,.panel.timer-focus,.timer-start,.timer-picker,.timer-choices,.timer-display,.timer-fields {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  min-width:0;
+}
+.timer-page { gap:20px }
+.timer-focus > *, .timer-picker > *, .timer-total, .timer-setup p { margin:0; min-width:0 }
+.timer-indicator.work-indicator { padding:0 12px; background:var(--color-plum); border-color:var(--color-plum) }
+.timer-indicator.work-indicator a {
+  width:100%; display:flex; gap:6px 10px; padding:6px 0;
+  flex-wrap:wrap; color:white; font-size:13px; font-variant-numeric:tabular-nums;
+}
+.timer-indicator a svg:last-child { margin-left:auto }
+.timer-indicator strong { font-size:16px }
+.timer-indicator [role=status] { color:var(--color-soft) }
+:is(.timer-team,.timer-history,.timer-focus) h2,.timer-setup a,.timer-history-link,.timer-choices a,.timer-total {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.timer-focus h2,.timer-history h2,.timer-picker h2 { font-size:19px; line-height:1.4 }
+.timer-focus h2 svg,.timer-history h2 svg { color:var(--color-primary-dark) }
+.timer-display {
+  justify-items:center; padding:20px 10px; border-radius:16px;
+  background:var(--color-surface-pink); color:var(--color-plum); gap:4px;
+  font-size:14px; overflow-wrap:anywhere; text-align:center;
+}
+.timer-display strong { font-size:clamp(28px,7vw,44px); letter-spacing:.01em; font-weight:600 }
+.timer-display[data-state=paused] { background:#fff4d8 }
+.timer-actions { display:flex; flex-wrap:wrap; gap:10px }
+.timer-actions .button { flex:1 1 120px; padding-inline:10px }
+.timer-focus .muted,.timer-picker .muted,.timer-setup,.timer-history .muted { font-size:14px }
+.timer-start summary { font-size:14px; color:var(--color-primary-dark) }
+.timer-setup { border-radius:14px; padding:14px 16px; background:var(--color-surface-pink); color:var(--color-plum) }
+.timer-setup a,.timer-history-link { min-height:44px; font-weight:600; color:var(--color-primary-dark); font-size:14px }
+.timer-history-link:hover,.timer-setup a:hover { text-decoration:underline }
+.timer-choices a { padding:14px; justify-content:space-between; flex-wrap:nowrap; border:1px solid var(--color-border); border-radius:14px; color:var(--color-plum); overflow-wrap:anywhere }
+.timer-choices a:hover { background:var(--color-background); border-color:var(--color-primary) }
+.timer-choices a small { display:block; color:var(--color-muted); font-size:13px }
+.timer-total { justify-content:space-between; font-size:14px; padding:12px 16px; border-radius:12px; background:var(--color-surface-pink); margin-bottom:10px }
+.timer-total strong { color:var(--color-plum); font-size:20px; font-variant-numeric:tabular-nums }
+.timer-history td .work-edit,.timer-history td .work-pause { grid-template-columns:minmax(0,1fr) }
+.timer-error p { margin-bottom:8px }
+@media (min-width:768px) {
+  .timer-page .timer-fields,.timer-choices { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .timer-page .timer-actions,.timer-page .timer-start .button { width:min(100%,420px); justify-self:center }
+}
