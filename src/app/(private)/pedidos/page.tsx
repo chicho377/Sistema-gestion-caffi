@@ -1,5 +1,6 @@
+import { LiveFilters } from "@/components/live-filters";
 import Link from "next/link";
-import { Plus, Search, ClipboardList, Wallet, X } from "lucide-react";
+import { Plus, ClipboardList, Wallet, X } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { businessDate, orderStates } from "@/features/orders/domain";
@@ -57,14 +58,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <Link className="button primary" href={"/pedidos/nuevo"+(person?"?client="+person:"")}><Plus size={18}/>Nuevo pedido</Link>
     </div>
     <section className="orders-book panel">
-      <form className="order-finder" key={href(1)}>
+      <LiveFilters className="order-finder">
         {collect && <input type="hidden" name="mode" value="collect"/>}
         {person && <input type="hidden" name="client" value={person}/>}
         <label>Buscar pedido o cliente<input type="search" name="q" maxLength={120} defaultValue={q} placeholder="Nombre, número o nota"/></label>
         <label>Estado<select name="state" defaultValue={state}>{states.map(([value,label])=>
           <option key={value} value={value}>{label}</option>)}</select></label>
-        <button className="button secondary" aria-label="Buscar"><Search size={18} aria-hidden/><span>Buscar</span></button>
-      </form>
+      </LiveFilters>
       <nav className="order-filters" aria-label="Vistas de pedidos">
         {([["all","Todos"],["open","Por entregar"],["quote","Cotizaciones"]] as const).map(([key,title])=>
           <Link key={key} aria-current={!collect && key===state?"page":undefined} href={href(1,key,false)}>{title}</Link>)}

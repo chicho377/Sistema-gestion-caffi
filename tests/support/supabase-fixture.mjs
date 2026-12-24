@@ -164,6 +164,9 @@ const server = http.createServer(async (req, res) => {
       return reply(403, { message: "Forbidden" });
     if (timerFixture.rpc(url, body, identities[key], reply)) return;
     if (daily?.rpc(url, body, reply)) return;
+    if (url.pathname.endsWith("report_query")) {
+      return reply(200,{kind:body.kind,from:body.first_day,to:body.last_day,summary:{},rows:[],count:0,page:body.page_no,page_size:25});
+    }
     if (url.pathname.endsWith("report_charts")) return reply(200,{monthly:[],categories:[],products:[]});
     if (url.pathname.endsWith("dashboard_query")) {
       const empty={rows:[],count:0,summary:{registros:0},page:1,page_size:8};
@@ -211,7 +214,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (dailyClients.length && !catalogFailure && !catalogDelay) {
         const filter = url.searchParams.get("id");
-        const rows = dailyClients.filter(c=>!filter || filter === "eq."+c.id);
+        const state = url.searchParams.get("is_active");
+        const term = url.searchParams.get("or")?.split("name.ilike.%")[1]?.split("%,")[0]?.toLowerCase() ?? "";
+        const rows = dailyClients.filter(c=>(!filter || filter === "eq."+c.id)
+          && (!state || state === "eq."+c.is_active) && c.name.toLowerCase().includes(term));
+        res.setHeader("content-range",rows.length ? "0-"+(rows.length-1)+"/"+rows.length : "*/0");
         return reply(200, req.headers.accept?.includes("object") ? rows[0] ?? null : rows);
       }
     }

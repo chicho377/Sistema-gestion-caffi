@@ -96,8 +96,10 @@ export const timerFixture = {
     } else if (table === "work_sessions" && actor.role === "admin") {
       reply(200, sessions.filter((s) => s.status !== "finished"));
     } else if (options.standalone && table === "quotes_read") {
+      const id = url.searchParams.get("id");
+      const ids = id?.startsWith("in.(") ? id.slice(4,-1).split(",") : [];
       const rows = (options.multiple ? [order, anotherOrder] : [order]).filter((item) =>
-        !url.searchParams.has("id") || url.searchParams.get("id") === "eq." + item.id);
+        !id || id === "eq." + item.id || ids.includes(item.id));
       reply(200, req.headers.accept?.includes("vnd.pgrst.object") ? rows[0] : rows);
     } else if (options.standalone && table === "quote_items_read") {
       reply(200, (options.multiple ? [line, anotherLine] : [line]).filter((item) =>

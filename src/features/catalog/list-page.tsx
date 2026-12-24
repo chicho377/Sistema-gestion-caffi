@@ -1,6 +1,7 @@
+import { LiveFilters } from "@/components/live-filters";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Plus, Search, ArrowRight, PackageOpen } from "lucide-react";
+import { Plus, ArrowRight, PackageOpen } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { catalogs, isCatalog, type Row } from "@/features/catalog/schema";
@@ -90,11 +91,10 @@ export default async function CatalogPage({
           Consulta las existencias y movimientos en <Link className="underline" href="/inventario">Inventario</Link>.
         </p>
       )}
-      <form className="catalog-search panel" method="get">
+      <LiveFilters className="catalog-search panel">
         <label>
           Buscar
-          <input
-            name="q"
+          <input type="search" name="q" maxLength={120}
             placeholder={
               catalog === "productos"
                 ? "Nombre o SKU"
@@ -113,11 +113,7 @@ export default async function CatalogPage({
             <option value="inactive">Inactivos</option>
           </select>
         </label>
-        <button className="button secondary">
-          <Search size={18} />
-          Buscar
-        </button>
-      </form>
+      </LiveFilters>
       {rows.length === 0 ? (
         <section className="panel empty-catalog">
           <PackageOpen size={36} />

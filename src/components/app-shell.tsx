@@ -14,7 +14,7 @@ import {
   Timer,
 } from "lucide-react";
 import { WorkspaceNav } from "./workspace-nav";
-import { WorkIndicator } from "./work-timer";
+import { WorkIndicator, WorkProvider } from "./work-timer";
 import { Brand } from "./brand";
 import { logout } from "@/features/auth/actions";
 import { createClient } from "@/lib/supabase/client";
@@ -74,51 +74,54 @@ export function AppShell({
 
       </aside>
       <div className="workspace">
-        <header className="topbar">
-          <button
-            className="icon-button tablet-menu"
-            aria-label="Abrir menú"
-            onClick={() => setOpen(true)}
-          >
-            <Menu />
-          </button>
-          <div className="topbar-title">
-            {hasLogo && (
-              <Image
-                unoptimized
-                src="/api/catalog-image/logo"
-                alt=""
-                width={36}
-                height={36}
-              />
-            )}
-            {businessName}
-            <span>Mi taller</span>
-          </div>
-          <div className="account">
-            <span className="avatar" aria-hidden>
-              {name.slice(0, 1).toUpperCase()}
-            </span>
-            <span className="account-name">
-              {name}
-              <small>
-                {role === "admin" ? "Administrador" : "Colaborador"}
-              </small>
-            </span>
-            <form action={logout}>
-              <button
-                className="icon-button"
-                aria-label="Cerrar sesión"
-                title="Cerrar sesión"
-              >
-                <LogOut size={20} />
-              </button>
-            </form>
-          </div>
-        </header>
-        <main id="main-content" className="workspace-main">
-          <WorkIndicator>{children}</WorkIndicator>
-        </main>
+        <WorkProvider>
+          <header className="topbar">
+            <button
+              className="icon-button tablet-menu"
+              aria-label="Abrir menú"
+              onClick={() => setOpen(true)}
+            >
+              <Menu />
+            </button>
+            <div className="topbar-title">
+              {hasLogo && (
+                <Image
+                  unoptimized
+                  src="/api/catalog-image/logo"
+                  alt=""
+                  width={36}
+                  height={36}
+                />
+              )}
+              {businessName}
+              <span>Mi taller</span>
+            </div>
+            <div className="account">
+              <WorkIndicator key={path}/>
+              <span className="avatar" aria-hidden>
+                {name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="account-name">
+                {name}
+                <small>
+                  {role === "admin" ? "Administrador" : "Colaborador"}
+                </small>
+              </span>
+              <form action={logout}>
+                <button
+                  className="icon-button"
+                  aria-label="Cerrar sesión"
+                  title="Cerrar sesión"
+                >
+                  <LogOut size={20} />
+                </button>
+              </form>
+            </div>
+          </header>
+          <main id="main-content" className="workspace-main">
+            {children}
+          </main>
+        </WorkProvider>
         <footer className="workspace-footer">
           SIGCA <span>·</span> Hecho para acompañar tu creatividad
         </footer>

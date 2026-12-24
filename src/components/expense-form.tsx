@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Save, Search, Ban, Upload, Tags, Paperclip, ShoppingBag, NotebookPen } from "lucide-react";
+import { Save, Ban, Upload, Tags, Paperclip, ShoppingBag, NotebookPen } from "lucide-react";
 import { toast } from "sonner";
 import { reclassifyExpense, registerExpense, editExpenseNotes, voidExpense, previewExpenseRate, expenseOrderOptions, expenseLineOptions, type ExpenseResult } from "@/features/expenses/actions";
 import { uploadExpenseFile } from "@/features/expenses/files";
@@ -27,31 +27,36 @@ export function ExpenseForm({ id, admin, categories = [], expense, files = [], i
   const router=useRouter(); const [pending,start]=useTransition(); const [error,setError]=useState(""); const errorRef=useRef<HTMLParagraphElement>(null);
   const [currency,setCurrency]=useState("CRC"); const [date,setDate]=useState(""); const [rate,setRate]=useState<ExpenseRate|null|undefined>();
   const [search,setSearch]=useState("");
-  const [matches,setMatches]=useState<OrderOption[] | null>(null);
+  const [searchOpen,setSearchOpen]=useState(false);
+  const [retry,setRetry]=useState(0);
+  const [result,setResult]=useState<{query:string; orders:OrderOption[]; error?:string} | null>(null);
   const [order,setOrder]=useState(initialOrder);
   const [lines,setLines]=useState(initialLines);
   const [lookingUp, startLookup]=useTransition();
   const busy=pending||lookingUp;
   // Una búsqueda nueva no cambia el pedido o la pieza que se enviarán al guardar.
-  const choices=matches??(initialOrder?[initialOrder]:[]);
+  const lookup=searchOpen && result?.query===search ? result : null;
+  const choices=lookup?.orders??[];
   const options=order ? [order,...choices.filter(item=>item.id!==order.id)] : choices;
   const historical=!!date && date.slice(0,10)<businessDate();
   useEffect(()=>{if(error)errorRef.current?.focus();},[error]);
   function run(action:()=>Promise<ExpenseResult>, label:string) {
     setError("");start(async()=>{try { const result=await action();if(result.error){setError(result.error);return;}toast.success(label);router.replace(`/gastos/${id}`);router.refresh(); }catch{setError("No se pudo conectar. Conservamos tus datos; consulta el gasto antes de reintentar.");}});
   }
-  function findOrders() {
-    setError("");
-    startLookup(async()=>{
+  // El filtro no bloquea el formulario. Solo la consulta vigente puede mostrar resultados.
+  useEffect(()=>{
+    if (!searchOpen) return;
+    let current=true;
+    const timer=window.setTimeout(async()=>{
       try {
-        const result=await expenseOrderOptions(search);
-        if(result.error) setError(result.error);
-        else setMatches(result.orders??[]);
+        const response=await expenseOrderOptions(search);
+        if(current) setResult({query:search,orders:response.orders??[], error:response.error});
       } catch {
-        setError("No se pudieron consultar los pedidos.");
+        if(current) setResult({query:search,orders:[], error:"No se pudieron consultar los pedidos."});
       }
-    });
-  }
+    }, search.trim() ? 250 : 0);
+    return ()=>{current=false; window.clearTimeout(timer);};
+  },[searchOpen,search,retry]);
   function chooseOrder(value: string) {
     setError("");
     const next=options.find(item=>item.id===value);
@@ -100,19 +105,21 @@ export function ExpenseForm({ id, admin, categories = [], expense, files = [], i
           {admin&&historical&&rate===null && <div className="quote-fields"><label>Tasa histórica faltante<input name="historical_rate" required inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" maxLength={100}/></label><label>Fuente histórica<input name="rate_source" required maxLength={300}/></label><label className="quote-wide">Motivo del aporte<textarea name="rate_reason" required maxLength={1000}/></label></div>}
         </div>}
         <section className={styles.linkOrder} aria-label="Pedido asociado">
-          <details>
+          <details onToggle={event=>{setSearchOpen(event.currentTarget.open);setResult(null);}}>
             <summary><ShoppingBag size={17}/>{order?"Buscar otro pedido":"Vincular a un pedido (opcional)"}</summary>
-            <div className={styles.search}>
-              <label>Nombre del pedido, cliente o número
-                <input value={search} onChange={e=>setSearch(e.target.value)} maxLength={100}
-                  enterKeyHint="search" onKeyDown={event=>{
-                    if(event.key==="Enter") { event.preventDefault(); findOrders(); }
-                  }}/>
-              </label>
-              <button type="button" className="button secondary" onClick={findOrders}><Search size={18}/>Buscar pedidos</button>
-            </div>
-            <p className={styles.hint}>Deja el campo vacío para ver los últimos 25 pedidos.</p>
-            {matches&&<p role="status" className={styles.hint}>{matches.length?"Selecciona el pedido en la lista.":"Sin coincidencias. Prueba con otro nombre o número."}</p>}
+            <label>Nombre del pedido, cliente o número
+              <input type="search" value={search} onChange={e=>setSearch(e.target.value)}
+                maxLength={100} enterKeyHint="search" autoComplete="off"
+                onKeyDown={event=>{if(event.key==="Enter") event.preventDefault();}}/>
+            </label>
+            {lookup?.error ? <>
+              <p role="alert" className="message error">{lookup.error}</p>
+              <button type="button" className="button secondary" onClick={()=>{setResult(null);setRetry(n=>n+1);}}>Reintentar</button>
+            </> : <p role="status" className={styles.hint}>
+              {!lookup ? "Buscando pedidos…" : !choices.length
+                ? search.trim() ? "Sin coincidencias. Prueba con otro nombre o número." : "Todavía no hay pedidos."
+                : search.trim() ? "Elige un pedido de la lista." : "Pedidos recientes, hasta 25 resultados."}
+            </p>}
           </details>
           {options.length>0&&<div className={styles.pair}>
             <label>Pedido

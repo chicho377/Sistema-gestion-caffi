@@ -1,8 +1,47 @@
 import Link from 'next/link';
-import {Download,Search} from 'lucide-react';
+import { LiveFilters } from './live-filters';
+import {Download} from 'lucide-react';
 import {columns,display,label,reports,type Params,type Report,type Row} from '@/features/reports/model';
 export function Series({title,rows,name,value}:{title:string;rows:Row[];name:string;value:string}){const maximum=Math.max(1,...rows.map(r=>Math.abs(Number(r[value]))));return <section className="panel"><h2>{title}</h2>{!rows.length?<p>Sin datos en el período.</p>:<><ul className="report-series">{rows.slice(0,10).map((r,i)=><li key={i}><span>{display(r[name])}</span><strong>{display(r[value])} CRC</strong><div aria-hidden="true" className="report-bar" style={{width:`${Math.abs(Number(r[value]))/maximum*100}%`}}/></li>)}</ul>{rows.length>10&&<details><summary>Ver los {rows.length-10} grupos restantes</summary>{rows.slice(10).map((r,i)=><p key={i}>{display(r[name])}: {display(r[value])} CRC</p>)}</details>}</>}</section>;}
-export function Filters({params,admin,dashboard=false}:{params:Params;admin:boolean;dashboard?:boolean}){return <form className="panel report-filters" method="get"><label>Período<select name="period" defaultValue={params.period??'month'}>{Object.entries({today:'Hoy',week:'Esta semana',month:'Este mes',previous:'Mes anterior',year:'Año',custom:'Rango personalizado'}).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><label>Desde (rango personalizado)<input type="date" name="from" defaultValue={params.from}/></label><label>Hasta (rango personalizado)<input type="date" name="to" defaultValue={params.to}/></label>{!dashboard&&<><label>Reporte<select name="kind" defaultValue={params.kind??(admin?'orders':'inventory')}>{Object.entries(reports).filter(([k])=>admin||['inventory','movements','hours','shipments','operation'].includes(k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Buscar pedido, cliente, trabajador o material<input name="q" maxLength={200} defaultValue={params.q}/></label><label>Estado / acción exacta<input name="state" defaultValue={params.state}/></label>{admin&&<><label>Fuente<select name="source" defaultValue={params.source??''}><option value="">Todas</option><option value="payments">Pagos de pedidos</option><option value="manual_income">Ingresos manuales</option><option value="expenses">Gastos</option></select></label><label>Entidad de auditoría<input name="entity" defaultValue={params.entity}/></label><label>Registro / UUID<input name="record" defaultValue={params.record}/></label><label>Usuario UUID (auditoría)<input name="user" defaultValue={params.user}/></label></>}</>}<button className="button primary"><Search size={18}/>Aplicar filtros</button></form>;}
+export function Filters({params,admin,dashboard=false}:{params:Params;admin:boolean;dashboard?:boolean}) {
+  const periods = {today:"Hoy",week:"Esta semana",month:"Este mes",previous:"Mes anterior",year:"Año",custom:"Rango personalizado"};
+  return <LiveFilters className="panel report-filters">
+    {dashboard && <input type="hidden" name="view" value="summary"/>}
+    <label>Período
+      <select name="period" data-fallback="month" defaultValue={params.period ?? "month"}>
+        {Object.entries(periods).map(([value,name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+    </label>
+    <label className="custom-day">Desde<input type="date" name="from" defaultValue={params.from}/></label>
+    <label className="custom-day">Hasta<input type="date" name="to" defaultValue={params.to}/></label>
+    {!dashboard && <>
+      <label>Reporte
+        <select name="kind" defaultValue={params.kind ?? (admin ? "orders":"inventory")}>
+          {Object.entries(reports).filter(([key])=>admin || ["inventory","movements","hours","shipments","operation"].includes(key))
+            .map(([value,name])=><option key={value} value={value}>{name}</option>)}
+        </select>
+      </label>
+      <label>Buscar en el reporte
+        <input type="search" name="q" aria-label="Buscar pedido, cliente, trabajador o material"
+          placeholder="Pedido, cliente, trabajador o material" maxLength={200} defaultValue={params.q}/>
+      </label>
+      <label>Estado / acción exacta<input type="search" name="state" defaultValue={params.state}/></label>
+      {admin && <>
+        <label>Fuente
+          <select name="source" defaultValue={params.source ?? ""}>
+            <option value="">Todas</option>
+            <option value="payments">Pagos de pedidos</option>
+            <option value="manual_income">Ingresos manuales</option>
+            <option value="expenses">Gastos</option>
+          </select>
+        </label>
+        <label>Entidad de auditoría<input type="search" name="entity" defaultValue={params.entity}/></label>
+        <label>Registro / UUID<input type="search" name="record" defaultValue={params.record}/></label>
+        <label>Usuario UUID (auditoría)<input type="search" name="user" defaultValue={params.user}/></label>
+      </>}
+    </>}
+  </LiveFilters>;
+}
 function ReportValue({value,field}:{value:unknown;field:string}) {
  if(value!==null && typeof value==='object') {
   const entries=Object.entries(value);

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, ChevronRight, History, Pause, Play, Plus, Settings2, Square, Timer, X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, ChevronRight, CirclePause, History, Pause, Play, Plus, Settings2, Square, Timer, TimerOff, X } from "lucide-react";
 import Swal from "sweetalert2";
 import { toast } from "sonner";
 import { readWork, operateWork, workLines } from "@/features/work/actions";
@@ -102,34 +102,95 @@ function useWork(order: string | null, initial?: WorkRead, enabled = true) {
 
 const TimerContext = createContext<ReturnType<typeof useWork> | null>(null);
 
-export function WorkIndicator({children}: {children: ReactNode}) {
+export function WorkProvider({children}: {children: ReactNode}) {
   const clock = useWork(null);
-  const timePage = usePathname() === "/tiempo";
-  return <TimerContext.Provider value={clock}>
-    {!timePage && <SessionIndicator clock={clock}/>}
-    {children}
-  </TimerContext.Provider>;
+  return <TimerContext.Provider value={clock}>{children}</TimerContext.Provider>;
 }
 
-function SessionIndicator({clock}: {clock: ReturnType<typeof useWork>}) {
-  const open = clock.data?.sessions ?? [];
-  const session = focusedSession(open);
-  const order = clock.data?.active_order;
-  if (!open.length && !clock.error) return null;
-  return <aside className="work-indicator timer-indicator" aria-label="Tu cronómetro">
-      <Link href={session ? `/tiempo?order=${session.order_id}` : "/tiempo"}>
-        {session?.status === "running" ? <Timer size={18} aria-hidden/> : <Pause size={18} aria-hidden/>}
-        <span className="timer-identity">
-          <b>{session ? orderTitle(order) : open.length ? `${open.length} pedidos en pausa` : "Verificar cronómetro"}</b>
-          {order && <small>{orderDetails(order)}</small>}
-        </span>
-        <span className="timer-reading">
-          {session && <strong>{duration(clock.seconds(session))}</strong>}
-          <span role="status">{clock.error ? "Sin sincronizar" : session ? names[session.status] : "Ver tiempos"}</span>
-        </span>
-        <ChevronRight size={16} aria-hidden/>
+export function WorkIndicator() {
+  const clock = useContext(TimerContext)!;
+  if (!clock.data?.sessions.length && !clock.error) return null;
+  return <TimerPopover clock={clock}/>;
+}
+
+function TimerPopover({clock}: {clock: ReturnType<typeof useWork>}) {
+  const [expanded, setExpanded] = useState(false);
+  const container = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const sessions = clock.data?.sessions ?? [];
+  const running = sessions.find(item => item.status === "running");
+  const paused = sessions.filter(item => item.status === "paused");
+  const ordered = running ? [running, ...paused] : paused;
+  const summary = [
+    running && "1 en marcha",
+    paused.length && (paused.length === 1 ? "1 pedido en pausa" : `${paused.length} pedidos en pausa`),
+  ].filter(Boolean).join(" y ");
+
+  useEffect(() => {
+    if (!expanded) return;
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setExpanded(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setExpanded(false);
+        trigger.current?.focus();
+      }
+    };
+    const close = () => setExpanded(false);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("popstate", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("popstate", close);
+    };
+  }, [expanded]);
+
+  const label = clock.error ? "Cronómetro sin sincronizar" : "Cronómetro · " + summary;
+  const Icon = clock.error ? TimerOff : running ? Timer : CirclePause;
+  return <aside className="work-indicator timer-indicator" ref={container} aria-label="Tu cronómetro">
+    <button type="button" ref={trigger} className="timer-trigger" aria-expanded={expanded}
+      aria-controls={panelId} aria-label={label} title={label}
+      data-state={clock.error ? "error" : running ? "running" : "paused"}
+      onClick={() => setExpanded(value => !value)}>
+      <Icon size={21} aria-hidden/>
+      <span aria-hidden>{clock.error ? "!" : sessions.length > 99 ? "99+" : sessions.length}</span>
+    </button>
+    <div id={panelId} className="timer-popover" hidden={!expanded}>
+      <div className="timer-popover-header">
+        <strong>Mis cronómetros</strong>
+        <button type="button" className="icon-button" aria-label="Cerrar cronómetros" onClick={() => {
+          setExpanded(false);
+          trigger.current?.focus();
+        }}><X size={18} aria-hidden/></button>
+      </div>
+      {clock.error && <p role="alert">{clock.error}</p>}
+      <ul>{ordered.map(session => {
+        const order = clock.data?.open_orders?.[session.order_id];
+        return <li key={session.id}>
+          <Link href={`/tiempo?order=${session.order_id}`} prefetch={false} onClick={() => setExpanded(false)}>
+            <span className="timer-identity">
+              <strong>{orderTitle(order)}</strong>
+              <small>{orderDetails(order)}</small>
+            </span>
+            <span className="timer-reading" data-state={session.status}>
+              <strong>{duration(clock.seconds(session))}</strong>
+              <small>{session.status === "running" ? <Play size={12} aria-hidden/> : <Pause size={12} aria-hidden/>}
+                {names[session.status]}</small>
+            </span>
+          </Link>
+        </li>;
+      })}</ul>
+      <Link href="/tiempo" onClick={() => setExpanded(false)}>
+        Ver todos los tiempos <ArrowRight size={16} aria-hidden/>
       </Link>
-    </aside>;
+    </div>
+  </aside>;
 }
 
 function useTimerActions(userId: string, history?: ReturnType<typeof useWork>) {
@@ -285,7 +346,7 @@ function TimerControls({orderId, lines, admin, actions, initialLine, compact}: {
       <p>Para {session ? "reanudar" : "iniciar"} aquí, pausa el otro pedido.</p>
       <button type="button" className="button secondary" disabled={pending}
         onClick={() => void actions.control("pause", other)}>
-        <Pause size={18} aria-hidden/>Pausar {orderTitle(clock.data.active_order)}
+        <Pause size={18} aria-hidden/>Pausar {orderTitle(clock.data.open_orders?.[other.order_id])}
       </button>
     </div>}
     {session ? <SessionButtons session={session} actions={actions}/> : !other && <>
@@ -385,16 +446,13 @@ export function WorkPanel({initial, order, orders, lines, userId, admin, workers
   const open = clock.data?.sessions ?? [];
   const focus = focusedSession(open);
   const current = order ?? (focus && orders.find((item) => item.id === focus.order_id));
-  const showClock = focus && focus.order_id === current?.id;
   const paused = open.filter((item) => item.status === "paused" && item.id !== focus?.id);
   const sessions = history.data?.sessions ?? [];
 
   return <div className="timer-page" aria-busy={pending}>
     {warning}
     {!order && !clock.data && !clock.error && <p role="status">Consultando tus sesiones…</p>}
-    {!showClock && (order || focus) && <SessionIndicator clock={clock}/>}
-    {current ? <section className={`panel timer-focus${showClock ? " work-indicator" : ""}`}
-      role={showClock ? "complementary" : undefined} aria-label={showClock ? "Tu cronómetro" : undefined}>
+    {current ? <section className="panel timer-focus">
       <header>
         <h2><Timer size={22} aria-hidden/>{orderTitle(current)}</h2>
         <span className="muted">{orderDetails(current)}</span>

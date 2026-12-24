@@ -87,7 +87,9 @@ export function dailyFixture(clients) {
         if (table === "quotes_read") {
           const matching = !state || state === "eq." + order.production_status ||
             (state.startsWith("in.(") && state.slice(4, -1).split(",").includes(order.production_status));
-          if (matching && (!before || order.requested_delivery_date < before.slice(3)) &&
+          const term = params.get("or")?.split("order_name.ilike.%")[1]?.split("%,")[0]?.toLowerCase() ?? "";
+          const named = [order.order_name,order.client_snapshot.name,order.order_number].some(n=>n?.toLowerCase().includes(term));
+          if (matching && named && (!before || order.requested_delivery_date < before.slice(3)) &&
               (!params.has("confirmed_at") || order.confirmed_at)) {
             rows = [{ ...order, client_name: order.client_snapshot.name }];
           }

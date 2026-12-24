@@ -179,9 +179,7 @@ try {
   await member.page
     .getByLabel("Buscar", { exact: true })
     .fill(prefix + " Cliente");
-  await member.page
-    .getByRole("button", { name: "Buscar", exact: true })
-    .click();
+  await expect(member.page).toHaveURL(url => url.searchParams.get("q") === prefix + " Cliente");
   await expect(member.page.locator("tbody tr")).toHaveCount(1);
   ok(true, "Búsqueda real filtra el cliente solicitado");
   await go(member, "/categorias/nuevo");

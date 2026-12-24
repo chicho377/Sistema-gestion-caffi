@@ -117,7 +117,8 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await expect(timer).toHaveText(paused);
     await expect(indicator).toContainText("En pausa");
     await capture(page, "pausa");
-    await indicator.getByRole("link").click();
+    await indicator.getByRole("button", {name:/^Cronómetro/}).click();
+    await indicator.getByRole("link", {name:orderNumber}).click();
     await expect(page).toHaveURL("/tiempo?order=" + id);
     await expect(main.getByRole("heading", { name: "Historial de trabajo" })).toBeVisible();
     await expect(timer).toHaveText(paused);
@@ -151,6 +152,15 @@ for (const [width, role] of [[375, "member"], [768, "member"], [1440, "admin"]] 
     await expect(page).toHaveURL("/gastos/nuevo?order=" + id);
     await expect(main.locator("select[name=order_id]")).toHaveValue(id);
     await main.locator("select[name=order_item_id]").selectOption({ label: sized });
+    await main.getByText("Buscar otro pedido").click();
+    const findOrder = main.getByRole("searchbox", {name:"Nombre del pedido, cliente o número"});
+    await findOrder.fill("inexistente");
+    await expect(main.getByText(/Sin coincidencias. Prueba con otro nombre/)).toBeVisible();
+    await findOrder.fill("Regalo");
+    await expect(main.getByText("Elige un pedido de la lista.")).toBeVisible();
+    await findOrder.press("Enter");
+    await expect(main.locator("select[name=order_id] option:checked")).toContainText("Regalo para Ana");
+    await expect(main.locator("select[name=order_item_id] option:checked")).toContainText(sized);
     await capture(page, "gasto");
     await main.getByRole("link", { name: /Volver a (mis )?gastos del pedido/ }).click();
     await expect(page).toHaveURL("/gastos?order=" + id);

@@ -4,7 +4,7 @@ import {requireProfile} from '@/lib/auth';
 import {createClient} from '@/lib/supabase/server';
 import {revalidatePath} from 'next/cache';
 import {uuid} from '@/features/catalog/schema';
-import {focusedSession, type WorkRead, type WorkOperation} from './types';
+import type {WorkRead, WorkOperation} from './types';
 
 export async function readWork(order: string | null): Promise<{data?: WorkRead; error?: string}> {
   await requireProfile();
@@ -14,14 +14,20 @@ export async function readWork(order: string | null): Promise<{data?: WorkRead; 
     const {data, error} = await client.rpc("work_read", {target_order: order});
     if (error) return {error: "No se pudo consultar el tiempo. Reintenta al recuperar conexión."};
     const result = data as WorkRead;
-    const focus = !order && focusedSession(result.sessions);
-    if (focus) {
-      const identity = await client.from("quotes_read")
-        .select("order_name,order_number,client_name:client_snapshot->>name")
-        .eq("id", focus.order_id).single();
-      if (identity.error) return {error: "No se pudo identificar el pedido activo."};
-      const {order_name, order_number, client_name} = identity.data;
-      result.active_order = {order_name, order_number, client_name};
+    if (!order && result.sessions.length) {
+      // work_read(null) limits the list to this worker's open sessions.
+      // Resolve names in batches, without amounts or other order details.
+      result.open_orders = {};
+      const ids = result.sessions.map(session => session.order_id);
+      for (let start = 0; start < ids.length; start += 80) {
+        const identity = await client.from("quotes_read")
+          .select("id,order_name,order_number,client_name:client_snapshot->>name")
+          .in("id", ids.slice(start, start + 80));
+        if (identity.error) return {error: "No se pudieron identificar los pedidos abiertos."};
+        for (const {id, order_name, order_number, client_name} of identity.data) {
+          result.open_orders[id] = {order_name, order_number, client_name};
+        }
+      }
     }
     return {data: result};
   } catch {

@@ -11,7 +11,7 @@ try{
   await u.page.setViewportSize({width,height:1000});await u.page.emulateMedia({reducedMotion:'reduce'});
   for(const route of ['/dashboard?view=summary','/reportes?kind=inventory','/reportes?kind=hours']){
    const r=await u.page.goto(base+route);check(r.status()===200,role+' UI '+route+' '+width);
-   await u.page.getByRole('button',{name:'Aplicar filtros'}).waitFor();
+   await u.page.getByRole('combobox',{name:'Período'}).waitFor();
    check(await u.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),role+' sin overflow '+route+' '+width);
   }
   await u.page.screenshot({path:`test-results/phase6-ui/${role}-${width}.png`,fullPage:true});

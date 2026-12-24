@@ -8,6 +8,13 @@ El pedido conecta la atención del cliente, el trabajo, los cobros y la entrega.
 - La ficha destaca el siguiente paso según el estado. El adelanto, los pagos y el saldo se conservan por separado. Se puede registrar tiempo en producción, pausar, continuar y finalizar. La tarifa se configura por Administración antes de trabajar. Inventario y correcciones se consultan cuando se necesitan.
 - Las acciones opcionales y administrativas conservan sus validaciones. No hay cobros, confirmaciones, consumos o entregas automáticas. Los datos financieros globales se consultan exclusivamente desde las vistas autorizadas para Administración.
 
+## Buscar y cambiar de pedido
+
+- La búsqueda se actualiza al escribir. Cambiar una opción aplica el filtro al instante y vuelve a la primera página. Los filtros del listado se reflejan en la dirección de la página y se conservan al recargar. En un período personalizado se necesitan ambas fechas.
+- En un gasto puedes buscar encargos mientras escribes y conservar el pedido vinculado hasta que elijas otro. Filtrar no guarda el gasto.
+- Al tener sesiones abiertas, toca el cronómetro junto a tu inicial. El panel muestra cada pedido y el tiempo correspondiente. Elige uno para abrir su historial o ve a todos los tiempos. Cerrar el panel no pausa ni reanuda ningún reloj.
+- Los filtros siguen consultando las fuentes del servidor con los permisos vigentes. La barra superior solo muestra sesiones propias. No cambia el registro de horas, su tarifa ni el esquema de datos.
+
 ## Cómo registrar un encargo
 
 1. En Inicio, pulsa **Nuevo pedido**. Dale un nombre reconocible al encargo. Podrás buscarlo por ese nombre, por cliente o por número. Selecciona a la persona o usa **Nuevo cliente**. Al guardarla quedará elegida sin borrar el pedido.

@@ -1,5 +1,6 @@
+import { LiveFilters } from "@/components/live-filters";
 import Link from "next/link";
-import { Plus, Search, Receipt, ArrowRight, Tags } from "lucide-react";
+import { Plus, Receipt, ArrowRight, Tags } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { money, orderLabel } from "@/features/orders/domain";
@@ -34,7 +35,7 @@ export default async function ExpensesPage({searchParams}:{searchParams:Promise<
       <span className="break-word">Gastos del pedido · <Link className="underline underline-offset-4" href={`/pedidos/${order}`}>{names.get(order)??"Consultar pedido"}</Link></span>
       <Link className="text-link" href="/gastos">Quitar filtro</Link>
     </div>}
-    <form className="catalog-search panel"><input type="hidden" name="order" value={order}/><label>Buscar descripción<input name="q" defaultValue={q} maxLength={120}/></label><label>Estado<select name="status" defaultValue={status}><option value="all">Todos</option><option value="valid">Válido</option><option value="voided">Anulado</option></select></label><button className="button secondary"><Search size={18}/>Buscar</button></form>
+    <LiveFilters className="catalog-search panel"><input type="hidden" name="order" value={order}/><label>Buscar descripción<input type="search" name="q" defaultValue={q} maxLength={120}/></label><label>Estado<select name="status" defaultValue={status}><option value="all">Todos</option><option value="valid">Válido</option><option value="voided">Anulado</option></select></label></LiveFilters>
     {!rows.length?<section className="panel empty-catalog"><Receipt size={36}/><h2>{q||status!=="all"?"Sin coincidencias":"Todavía no hay gastos"}</h2><p className="muted">Aquí aparecerán los gastos que puedes consultar.</p></section>:<div className="catalog-table-wrap"><table className="catalog-table"><thead><tr><th>Fecha efectiva</th><th>Descripción</th><th>Original</th><th>Equivalente CRC</th><th>Estado</th><th>Acción</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td data-label="Fecha">{incomeDate(row.expense_date)}</td><td data-label="Descripción"><strong>{row.description}</strong>
       {!order&&row.order_id&&<Link className="text-link" href={`/pedidos/${row.order_id}`}>{names.get(row.order_id)??"Consultar pedido"}</Link>}
       {row.rate_is_fallback&&<small>Tasa anterior: {row.exchange_rate_date}</small>}</td><td data-label="Original">{money(row.amount).slice(1)} {row.currency}</td><td data-label="Equivalente">{money(row.amount_crc)}</td><td data-label="Estado"><span className="status-pill expense-status" data-status={row.status}>{row.status==="valid"?"Válido":"Anulado"}</span></td><td><Link className="button secondary" href={`/gastos/${row.id}`}>Ver detalle<ArrowRight size={16}/></Link></td></tr>)}</tbody></table></div>}

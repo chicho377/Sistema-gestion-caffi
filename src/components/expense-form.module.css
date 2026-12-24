@@ -5,7 +5,6 @@
 .fields,
 .amount,
 .pair,
-.search,
 .actions,
 .fields label {
   display: grid;
@@ -71,11 +70,9 @@
 
 .hint svg { margin-top: 2px; }
 .fields details .hint { margin: 8px 0; }
-.search { align-items: end; }
 
 @container (min-width: 560px) {
   .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .search { grid-template-columns: minmax(0, 1fr) auto; }
   .actions {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
