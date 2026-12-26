@@ -64,6 +64,9 @@ export function OptionPicker() {
 
 const normalize = (value: string) => value.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
+// A compact native label can coexist with a longer, searchable description.
+const optionText = (item: HTMLOptionElement) => item.text || item.label;
+
 function commitOption(field: HTMLSelectElement, item: HTMLOptionElement) {
   if (!field.isConnected || field.matches(":disabled") || item.closest("select") !== field ||
       item.matches(":disabled") || item.index === field.selectedIndex) return;
@@ -81,7 +84,7 @@ function Options({field, done}: {field: HTMLSelectElement; done: () => void}) {
     .filter(node=>node.nodeType===Node.TEXT_NODE).map(node=>node.textContent).join(" ").trim() || "Elige una opción";
   const items = [...field.options].filter(item=>!item.hidden);
   const words = normalize(search).trim().split(/\s+/);
-  const results = items.filter(item=>words.every(word=>normalize(item.label).includes(word)));
+  const results = items.filter(item=>words.every(word=>normalize(optionText(item)).includes(word)));
   const searchable = items.length > 7 || !!field.name.match(/^(client_id|order_id|material_id)$/) ||
     /pedido|cliente|producto|material/i.test(caption);
 
@@ -140,7 +143,7 @@ function Options({field, done}: {field: HTMLSelectElement; done: () => void}) {
       </label>}
       <div role="listbox" id={list} aria-labelledby={title} className="picker-list">
         {results.map(item=>{
-          const [name,...extra] = item.label.split(" · ");
+          const [name,...extra] = optionText(item).split(" · ");
           return <button type="button" role="option" key={item.index} disabled={item.matches(":disabled")}
             aria-selected={item.selected} onClick={()=>select(item)}>
             <span>{name}{extra.length>0 && <small>{extra.join(" · ")}</small>}</span>

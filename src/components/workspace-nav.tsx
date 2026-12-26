@@ -25,10 +25,10 @@ export function WorkspaceNav({admin, path, close}: {
       ["/reportes","Reportes",ChartColumn,"Consultar y descargar"],
     ]],
     ["Catálogos", [
-      ["/productos","Productos",Package,"Precios, fotos y variantes"],
-      ["/categorias","Categorías",Shapes,"Organizar los productos"],
-      ["/materiales","Materiales",Layers,"Insumos y unidades"],
-      ["/inventario","Inventario",Boxes,"Existencias y movimientos"],
+      ["/productos","Productos",Package,"Piezas, precios y fotos"],
+      ["/categorias","Categorías",Shapes,"Agrupar tus productos"],
+      ["/materiales","Materiales",Layers,"Crear fichas de hilos y accesorios"],
+      ["/inventario","Inventario",Boxes,admin ? "Ver cuánto queda, comprar o usar" : "Ver cuánto queda, usar o devolver"],
     ]],
   ];
   if (admin) groups.push(["Administración", [

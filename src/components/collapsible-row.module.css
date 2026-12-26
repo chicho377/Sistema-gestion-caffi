@@ -32,6 +32,11 @@
   transition: background-color 140ms;
 }
 
+.toggle[data-picture] {
+  grid-template-columns: 46px minmax(0, 1fr) 20px;
+  gap: 12px;
+}
+
 .toggle[aria-expanded=true] {
   border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--color-surface-pink);

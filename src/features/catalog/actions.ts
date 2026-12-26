@@ -58,6 +58,7 @@ export async function saveCatalog(
     });
     if (error) return { error: error.code === "22023" && error.message.startsWith("La unidad está congelada") ? error.message : dbError(error.code) };
     revalidatePath("/materiales");
+    revalidatePath("/inventario", "layout");
     return { id: result };
   }
   const query = id
@@ -85,6 +86,7 @@ export async function changeActive(
     .select("id")
     .single();
   if (error || !data) return { error: dbError(error?.code) };
+  if (kind === "materiales") revalidatePath("/inventario", "layout");
   revalidatePath("/" + kind);
   return { success: true };
 }

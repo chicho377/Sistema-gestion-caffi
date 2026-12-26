@@ -3,8 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { uuid } from "@/features/catalog/schema";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import sharp from "sharp";
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   if (!(await getActiveProfile())) return new Response(null, { status: 401 });
@@ -29,7 +30,13 @@ export async function GET(
     .from("catalog-images")
     .download(path, { cacheNonce: randomUUID() }, { cache: "no-store" });
   if (error || !data) return new Response(null, { status: 404 });
-  return new Response(data, {
+  // Las miniaturas pasan por las mismas comprobaciones de acceso que el original.
+  const thumb = id !== "logo" && new URL(request.url).searchParams.get("size") === "thumb";
+  const content = thumb
+    ? new Uint8Array(await sharp(Buffer.from(await data.arrayBuffer()), {limitInputPixels: 25000000})
+        .resize(128,128,{fit:"cover", withoutEnlargement:true}).webp({quality:80}).toBuffer())
+    : data;
+  return new Response(content, {
     headers: {
       "Content-Type": "image/webp",
       "Cache-Control": "private, no-store",

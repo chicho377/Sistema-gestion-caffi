@@ -7,12 +7,13 @@ import styles from "./collapsible-row.module.css";
 type Summary = {
   label: string;
   title: ReactNode;
+  thumbnail?: ReactNode;
   subtitle?: ReactNode;
   badge?: ReactNode;
   children: ReactNode;
 };
 
-function Toggle({ label, title, subtitle, badge, expanded, toggle }: Omit<Summary, "children"> & {
+function Toggle({ label, title, thumbnail, subtitle, badge, expanded, toggle }: Omit<Summary, "children"> & {
   expanded: boolean;
   toggle: () => void;
 }) {
@@ -21,12 +22,14 @@ function Toggle({ label, title, subtitle, badge, expanded, toggle }: Omit<Summar
   return (
     <button
       className={styles.toggle}
+      data-picture={!!thumbnail || undefined}
       type="button"
       aria-label={label}
       aria-describedby={`${details} ${state}`}
       aria-expanded={expanded}
       onClick={toggle}
     >
+      {thumbnail}
       <span className={styles.overview}>
         <strong>{title}</strong>
         <span id={state} className={styles.badge}>{badge}</span>

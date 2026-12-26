@@ -32,7 +32,21 @@ El pedido conecta la atención del cliente, el trabajo, los cobros y la entrega.
 5. Con el adelanto cubierto, pulsa **Empezar producción**. En el cronómetro pulsa **Iniciar**. Puedes indicar una pieza o actividad. Usa **Tiempo** para pausar, reanudar o finalizar aunque hayas cambiado de pantalla. Pausa el pedido A antes de iniciar B. Al pausar B, verás ambos en **Tiempo** y podrás reanudar el que elijas. Cada pedido conserva sus minutos y las pausas no cuentan. La tarifa de ₡600 por hora se mantiene en **Configuración** y solo afecta al costo interno.
 6. Finaliza las sesiones de trabajo antes de marcar el pedido como listo. Registra la entrega del pedido expresamente. En **Envíos**, abre **Preparar o consultar una entrega** y elige el pedido por su nombre. Ya estará seleccionada la modalidad de la cotización. Guarda la entrega cuando corresponda. Su costo interno y los gastos se gestionan por separado.
 
+## Catálogos e inventario
+
+- **Productos** reúne las piezas que ofreces. Busca por nombre o código y filtra por categoría. Puedes crear una categoría al preparar un producto. En su ficha están el lápiz para editar, las fotos, la duplicación y la lista de materiales estimados. Esa lista sirve de guía y no descuenta existencias.
+- **Materiales** define qué usas, en qué unidad lo mides y cuándo quieres que aparezca el aviso de reposición. Por ejemplo, si registras un hilo en gramos, anota también en gramos cada entrada y cada uso. Tras el primer movimiento se conserva la unidad. El costo de referencia del catálogo es distinto del valor de las compras registradas.
+- **Inventario** muestra cuánto queda. Al llegar al mínimo o quedar por debajo aparece una alerta. Puedes filtrar para ver qué necesitas reponer y tocar un material para consultar sus movimientos.
+- Para empezar, crea un material. Desde su ficha, Administración puede registrar una entrada con el material ya seleccionado. Si ya lo tenías, elige **Saldo inicial**. Para una compra nueva indica la cantidad y el importe total del material. El gasto se registra aparte y puede vincularse expresamente.
+- Si falta un material mientras registras una compra, pulsa **Crear material** en esa línea. Guardar la ficha mantiene la compra en borrador y selecciona el nuevo material. Revisa el total y pulsa **Guardar entrada** para sumar las cantidades al inventario.
+- Para descontar lo utilizado, abre **Materiales** desde el pedido o entra por **Inventario** y elige el pedido. Si sobró material, usa **Devolver** y selecciona el consumo original. Las correcciones administrativas están separadas de las tareas diarias.
+
+Estos accesos aplican RF-PRO-01 a RF-PRO-06 y RF-INV-01 a RF-INV-21. Se mantienen las validaciones, la auditoría y los permisos de D-18, D-22 y D-23. Las vistas de existencias y movimientos son operativas. Solo Administración consulta la valoración, los costos y las compras. No se necesitan cambios de esquema.
+
 ## Comprobaciones de la interfaz
+
+- Catálogos e inventario, revisión de diciembre de 2026. En el navegador con datos simulados se comprobó que crear una ficha durante una compra conserva las líneas previas, la procedencia y los importes. Se probaron los filtros, la edición en ventana, el selector de gastos, la cantidad que quedaría tras un consumo y la devolución desde el movimiento original. Se cubrieron el inicio sin datos, la carga y el error de conexión.
+- En desarrollo se consultaron 12 vistas de Colaborador y 15 de Administración con datos reales en 320, 375, 768, 1024 y 1440 px, sin desbordamiento horizontal. Se comprobó el selector de gastos de Administración, la ausencia de campos de valoración en el contenido de Colaborador y las miniaturas privadas con y sin sesión. No se registraron compras ni movimientos en la base remota para estas pruebas.
 
 - Pruebas locales de reglas y permisos en PostgreSQL, tipado, lint, compilación, auditoría de dependencias de producción y revisión de secretos en archivos y recursos del navegador.
 - Pruebas de navegador con servicio simulado. Incluyen alta de cliente dentro del pedido, pieza personalizada, confirmación, adelanto, producción, pausa, recarga, reanudación, finalización, historial, acceso a cobro, gasto con pedido preseleccionado y ausencia de tarifa.

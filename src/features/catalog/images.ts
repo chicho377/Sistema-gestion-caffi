@@ -61,7 +61,8 @@ export async function uploadImage(
       error:
         "No se pudo asociar la imagen. El acceso pudo cambiar; consulta al Administrador.",
     };
-  revalidatePath(productId ? "/productos/" + productId : "/configuracion");
+  if (productId) revalidatePath("/productos", "layout");
+  else revalidatePath("/configuracion");
   return { success: true };
 }
 export async function imageAction(

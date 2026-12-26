@@ -217,6 +217,8 @@ try {
     "Material creado sin costo supuesto",
   );
   await go(admin, "/materiales/" + materialId);
+  await admin.page.getByRole("button", { name: "Editar material", exact:true }).click();
+  await admin.page.getByText("Costo de referencia", {exact: true}).click();
   await admin.page
     .getByLabel("Costo unitario actual", { exact: false })
     .fill("12.345");
@@ -286,7 +288,7 @@ try {
   await relation.getByLabel("Material *").selectOption(materialId);
   await relation.getByLabel("Cantidad estimada *").fill("2.5");
   await relation.getByRole("button", { name: "Guardar", exact: true }).click();
-  await expect(member.page.getByText(/Material · 2.5/)).toBeVisible();
+  await expect(member.page.getByText(/Material · 2,5 g/)).toBeVisible();
   ok(true, "Relación producto/material desde UI");
   const deniedUpload = await member.client.storage
     .from("catalog-images")
@@ -294,11 +296,7 @@ try {
       contentType: "image/webp",
     });
   ok(!!deniedUpload.error, "Carga directa sin validación servidor rechazada");
-  await member.page.locator('input[type="file"]').setInputFiles({
-    name: "falsa.png",
-    mimeType: "image/png",
-    buffer: Buffer.from("no-image"),
-  });
+  await member.page.getByRole("button", { name:"Añadir fotografía" }).click();
   const photoForm = member.page
     .locator("form")
     .filter({ has: member.page.locator('input[type="file"]') });
@@ -322,10 +320,13 @@ try {
     .locator('input[type="file"]')
     .setInputFiles({ name: "prueba.png", mimeType: "image/png", buffer: png });
   await photoForm.getByRole("button", { name: "Guardar", exact: true }).click();
+  await member.page.getByRole("button", { name: "Ver fotografía 1" }).click();
   await expect(
     member.page.getByRole("button", { name: "Hacer principal" }),
   ).toBeVisible({ timeout: 20000 });
   await member.page.getByRole("button", { name: "Hacer principal" }).click();
+  await expect(member.page.getByRole("button", {name:"Hacer principal"})).toHaveCount(0);
+  await member.page.getByRole("button", {name:"Cerrar ventana"}).click();
   await expect(
     member.page.getByText("Principal", { exact: true }),
   ).toBeVisible();
@@ -344,6 +345,9 @@ try {
     ok(download.status() === 200 && download.headers()["content-type"]?.includes("image/webp"),
       "Descarga privada permitida a rol activo y bytes WebP");
     ok(download.headers()["cache-control"]?.includes("no-store"), "Imagen sin caché compartida");
+    const thumb = await actor.context.request.get(base + "/api/catalog-image/" + imageId + "?size=thumb");
+    ok(thumb.status() === 200 && thumb.headers()["cache-control"]?.includes("no-store") &&
+       (await sharp(await thumb.body()).metadata()).width < 320, "Miniatura privada optimizada y sin caché compartida");
   }
   records.push(["product_images", imageId]);
   const publicClient = createClient(url, key, {
@@ -358,9 +362,11 @@ try {
     base + "/api/catalog-image/" + imageId,
   );
   ok(response.status() === 401, "Ruta imagen sin sesión rechazada");
+  ok((await noSession.request.get(base + "/api/catalog-image/" + imageId + "?size=thumb")).status() === 401,
+    "Ruta de miniatura sin sesión rechazada");
   await noSession.close();
   await member.page.getByText("Duplicar producto", { exact: true }).click();
-  const duplicateForm = member.page.locator("details.panel form");
+  const duplicateForm = member.page.getByRole("dialog", { name:"Duplicar producto" }).locator("form");
   await duplicateForm.getByLabel("SKU *").fill(prefix + "-COPY");
   await duplicateForm.getByLabel("Nombre *").fill(prefix + " Copia");
   await duplicateForm
@@ -392,6 +398,8 @@ try {
     ["productos", "products", productId, "Descripción", "description"],
   ]) {
     await go(member, "/" + path + "/" + id);
+    if (path !== "clientes") await member.page.getByRole("button", {name: /^Editar (material|categoría|producto)$/}).click();
+    if (path === "productos") await member.page.getByText("Descripción y personalización", {exact:true}).click();
     const value = field === "unit" ? "gramos" : "Edición auditada " + prefix;
     const form = member.page.locator("form.catalog-form");
     await form.getByLabel(label, { exact: true }).fill(value);
@@ -400,21 +408,26 @@ try {
     ok((await member.client.from(table).select(field).eq("id", id).single()).data?.[field] === value,
       "Edición UI persistida " + table);
     for (const [button, enabled] of [["Desactivar", false], ["Activar", true]]) {
+      const manage = member.page.locator("details:not([open]) > summary").filter({hasText:/^Gestionar /});
+      if (path !== "clientes" || !enabled) {
+        if (await manage.count()) await manage.click();
+      }
       await member.page.getByRole("button", { name: button, exact: true }).click();
       await member.page.locator(".swal2-confirm").click();
+      if (enabled && path === "clientes") await manage.click();
       await expect(member.page.getByRole("button", { name: enabled ? "Desactivar" : "Activar", exact: true })).toBeVisible();
       ok((await member.client.from(table).select("is_active").eq("id", id).single()).data?.is_active === enabled,
         "Estado UI conservado " + table + " " + enabled);
     }
   }
   await go(member, "/productos/" + productId);
-  await member.page.getByText(/Material · 2.5/).click();
-  const existingRelation = member.page.locator(".relation-grid form").first();
+  await member.page.getByText(/Material · 2,5 gramos/).click();
+  const existingRelation = member.page.locator("form.relation-form");
   await existingRelation.getByLabel("Cantidad estimada *").fill("3.25");
   await existingRelation.getByLabel("Notas", { exact: true }).fill("Estimación auditada");
   await existingRelation.locator('select[name="is_active"]').selectOption("false");
   await existingRelation.getByRole("button", { name: "Guardar", exact: true }).click();
-  await expect(member.page.getByText(/Material · 3.25 · Inactivo/)).toBeVisible();
+  await expect(member.page.getByText(/Material · 3,25 gramos · Inactivo/)).toBeVisible();
   const relationData = await member.client.from("product_materials").select("estimated_quantity,notes,is_active").eq("product_id", productId).single();
   ok(relationData.data?.estimated_quantity === 3.25 && relationData.data.notes === "Estimación auditada" && !relationData.data.is_active,
     "Edición/desactivación de estimación conserva relación sin consumo");
@@ -476,6 +489,7 @@ try {
   await member.page.emulateMedia({ reducedMotion: "no-preference" });
   // Retirar la referencia original no rompe la copia ni elimina bytes compartidos.
   await go(member, "/productos/" + productId);
+  await member.page.getByRole("button", {name:"Ver fotografía 1"}).click();
   await member.page.getByRole("button", { name: "Retirar del catálogo" }).click();
   await member.page.locator(".swal2-confirm").click();
   await expect(member.page.getByText("Todavía no hay fotografías.", { exact: false })).toBeVisible();
@@ -484,6 +498,7 @@ try {
   ok((await member.context.request.get(base + "/api/catalog-image/" + clonedImages.data[0].id)).status() === 200,
     "Retirar original conserva referencia privada duplicada");
   await go(member, "/clientes/" + clientId);
+  await member.page.getByText("Gestionar cliente", {exact:true}).click();
   await member.page
     .getByRole("button", { name: "Desactivar", exact: true })
     .click();

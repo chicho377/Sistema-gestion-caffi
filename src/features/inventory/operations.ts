@@ -19,6 +19,9 @@ export async function operateInventory(target:string,operation:string,payload:Re
   }
   const {error}=await(await createClient()).rpc('inventory_operation',{target,operation,payload,expected_revisions:revisions,expected_orders:orders});
   if(error)return {error:['22023','PT409','42501'].includes(error.code)?error.message:'No se pudo registrar. Verifica los datos e inténtalo nuevamente.',conflict:error.code==='PT409'};
-  revalidatePath('/inventario','layout');revalidatePath('/pedidos','layout');return {success:true};
+  revalidatePath('/inventario','layout');
+  revalidatePath('/materiales','layout');
+  revalidatePath('/pedidos','layout');
+  return {success:true};
  }catch{return {error:'Conexión interrumpida. Consulta el historial antes de reintentar con la misma referencia.'};}
 }

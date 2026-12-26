@@ -1,6 +1,7 @@
 // Servidor HTTP SOLO de pruebas. No es Supabase real ni se importa desde src.
 import http from "node:http";
 import { timerFixture } from "./timer-fixture.mjs";
+import { addMaterial, resetWorkshop, workshopTable } from "./workshop-fixture.mjs";
 import { dailyFixture } from "./daily-fixture.mjs";
 const identities = {
   admin: {
@@ -44,6 +45,7 @@ const session = (key) => ({
 let revoked = new Set();
 let catalogFailure = false;
 let catalogDelay = 0;
+let workshop = false;
 let expensePreview = null;
 let dashboardShipments = {};
 const dailyClients = [];
@@ -81,6 +83,8 @@ const server = http.createServer(async (req, res) => {
     return reply(200, {});
   }
   if (url.pathname === "/test/reset") {
+    workshop = false;
+    resetWorkshop();
     daily = null;
     timerFixture.reset();
     revoked = new Set();
@@ -97,6 +101,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === "/test/dashboard-state") {
     dashboardShipments = body.shipments ?? {};
+    return reply(200, {});
+  }
+  if (url.pathname === "/test/workshop") {
+    workshop = true;
     return reply(200, {});
   }
   if (url.pathname === "/test/catalog-state") {
@@ -162,6 +170,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     if (!key || revoked.has(key) || identities[key].status !== "active")
       return reply(403, { message: "Forbidden" });
+    if (workshop && url.pathname.endsWith("/save_material")) return reply(200,addMaterial(body));
     if (timerFixture.rpc(url, body, identities[key], reply)) return;
     if (daily?.rpc(url, body, reply)) return;
     if (url.pathname.endsWith("report_query")) {
@@ -179,6 +188,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/rest/v1/")) {
     if (!key || revoked.has(key)) return reply(403, { message: "Forbidden" });
     const table = url.pathname.split("/").at(-1);
+    if (workshop && identities[key].status === "active" && workshopTable(table,req,res,url,reply)) return;
     if (timerFixture.table(table, req, url, identities[key], reply)) return;
     if (daily && identities[key].status === "active" && daily.table(table, req, res, url, reply)) return;
     if (expensePreview) {
@@ -247,6 +257,8 @@ const server = http.createServer(async (req, res) => {
         "product_categories",
         "material_costs",
         "inventory_stock_read",
+        "inventory_operations_read",
+        "quote_items_read",
         "inventory_balances",
         "inventory_receipts",
       ].includes(table)

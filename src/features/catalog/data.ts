@@ -10,13 +10,16 @@ export function columns(kind: Catalog) {
     "updated_at",
   ].join(",");
 }
+export type CatalogOption = { id: string; name: string; code?: string; unit?: string };
+
 export async function allOptions(table: "product_categories" | "materials") {
   const client = await createClient();
-  const rows: { id: string; name: string }[] = [];
+  const rows: CatalogOption[] = [];
   for (let start = 0; ; start += 1000) {
-    const { data, error } = await client
-      .from(table)
-      .select("id,name,is_active")
+    const query = table === "materials"
+      ? client.from(table).select("id,name,is_active,code,unit")
+      : client.from(table).select("id,name,is_active");
+    const { data, error } = await query
       .order("name")
       .order("id")
       .range(start, start + 999);
@@ -25,6 +28,7 @@ export async function allOptions(table: "product_categories" | "materials") {
       ...(data ?? []).map((r) => ({
         id: r.id,
         name: r.name + (r.is_active ? "" : " (inactivo)"),
+        ...("unit" in r && "code" in r ? {unit: String(r.unit), code: String(r.code)} : {}),
       })),
     );
     if (!data || data.length < 1000) break;
