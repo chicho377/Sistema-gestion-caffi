@@ -3,6 +3,7 @@ import http from "node:http";
 import { timerFixture } from "./timer-fixture.mjs";
 import { addMaterial, resetWorkshop, workshopTable } from "./workshop-fixture.mjs";
 import { dailyFixture } from "./daily-fixture.mjs";
+import { incomeFixture } from "./income-fixture.mjs";
 const identities = {
   admin: {
     id: "00000000-0000-4000-8000-000000000001",
@@ -48,6 +49,8 @@ let catalogDelay = 0;
 let workshop = false;
 let expensePreview = null;
 let dashboardShipments = {};
+let cleanupRevision = 1;
+let cleanupRuns = 0;
 const dailyClients = [];
 let daily = null;
 const server = http.createServer(async (req, res) => {
@@ -83,6 +86,8 @@ const server = http.createServer(async (req, res) => {
     return reply(200, {});
   }
   if (url.pathname === "/test/reset") {
+    cleanupRevision = 1;
+    cleanupRuns = 0;
     workshop = false;
     resetWorkshop();
     daily = null;
@@ -93,6 +98,7 @@ const server = http.createServer(async (req, res) => {
     expensePreview = null;
     dashboardShipments = {};
     dailyClients.length = 0;
+    incomeFixture.reset();
     return reply(200, {});
   }
   if (url.pathname === "/test/daily-client") {
@@ -158,8 +164,11 @@ const server = http.createServer(async (req, res) => {
         created_at: "2026-01-01T00:00:00Z",
         last_access_at: null,
       }));
-    if (url.searchParams.has("id"))
-      rows = rows.filter((p) => `eq.${p.id}` === url.searchParams.get("id"));
+    const filter = url.searchParams.get("id");
+    if (filter) {
+      const ids = filter.startsWith("in.(") ? filter.slice(4, -1).split(",") : [filter.slice(3)];
+      rows = rows.filter((p) => ids.includes(p.id));
+    }
     if (req.method === "PATCH")
       return reply(key === "admin" ? 200 : 403, key === "admin" ? rows : []);
     return reply(
@@ -167,12 +176,31 @@ const server = http.createServer(async (req, res) => {
       req.headers.accept?.includes("object") ? rows[0] || null : rows,
     );
   }
+  if (url.pathname === "/test/cleanup") {
+    if (req.method === "POST") cleanupRevision++;
+    return reply(200, { cleanupRuns });
+  }
+  if (url.pathname === "/rest/v1/rpc/commercial_maintenance") {
+    if (req.headers.authorization !== "Bearer test-server-key" || body.actor !== identities.admin.id)
+      return reply(403, {});
+    const revision = String(cleanupRevision);
+    if (body.operation === "preview") return reply(200, {
+      counts: { clients: cleanupRuns ? 0 : 3, orders: cleanupRuns ? 0 : 2 },
+      revision, pending: 0,
+    });
+    if (body.operation !== "reset" || body.expected !== revision)
+      return reply(409, { code: "PT409" });
+    cleanupRuns++;
+    cleanupRevision++;
+    return reply(200, { done: true, pending: 0 });
+  }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     if (!key || revoked.has(key) || identities[key].status !== "active")
       return reply(403, { message: "Forbidden" });
     if (workshop && url.pathname.endsWith("/save_material")) return reply(200,addMaterial(body));
     if (timerFixture.rpc(url, body, identities[key], reply)) return;
     if (daily?.rpc(url, body, reply)) return;
+    if (key === "admin" && incomeFixture.rpc(url, body, identities.admin.id, reply)) return;
     if (url.pathname.endsWith("report_query")) {
       return reply(200,{kind:body.kind,from:body.first_day,to:body.last_day,summary:{},rows:[],count:0,page:body.page_no,page_size:25});
     }
@@ -191,8 +219,14 @@ const server = http.createServer(async (req, res) => {
     if (workshop && identities[key].status === "active" && workshopTable(table,req,res,url,reply)) return;
     if (timerFixture.table(table, req, url, identities[key], reply)) return;
     if (daily && identities[key].status === "active" && daily.table(table, req, res, url, reply)) return;
+    if (key === "admin" && !catalogFailure && !catalogDelay && incomeFixture.table(table, req, res, url, reply)) return;
     if (expensePreview) {
-      if (table === "expenses_read") return reply(200, expensePreview);
+      if (table === "expenses_read") {
+        const detail = url.searchParams.get("id") === "eq." + expensePreview.id;
+        const available = key === "admin" || expensePreview.created_by === identities[key].id;
+        if (url.searchParams.has("id")) return reply(200, detail && available ? expensePreview : null);
+        return reply(200, available ? [expensePreview] : []);
+      }
       if (table === "expense_categories") {
         const category = { id: expensePreview.category_id, name: "Materiales", description: null, is_active: true, revision: 1 };
         return reply(200, req.headers.accept?.includes("vnd.pgrst.object") ? category : [category]);

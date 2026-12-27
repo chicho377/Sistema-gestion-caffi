@@ -1,4 +1,5 @@
 import { FoldCard } from "@/components/fold-card";
+import { CommercialCleanup } from "@/components/commercial-cleanup";
 import Image from "next/image";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -91,6 +92,7 @@ export default async function Settings() {
         </p>
         <RefreshRate />
       </FoldCard>
+      <CommercialCleanup />
     </>
   );
 }

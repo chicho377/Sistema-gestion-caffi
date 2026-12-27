@@ -800,3 +800,9 @@ Tarifa empresarial continúa NULL, sin valor inventado. Reutilizar RLS/perfiles 
 - Según B4-14, el importe de entrega que el taller cobra al cliente se indica explícitamente como línea comercial en CRC. Solo esa línea participa del total y del adelanto. Si el cliente paga aparte o no se cobra entrega, el pedido no incorpora ese importe. El gasto y su vínculo siguen separados.
 - Se sustituye el límite de una sola sesión abierta por trabajador de B4-08. Un trabajador puede mantener varios pedidos en pausa y como máximo un reloj contando. Solo una sesión abierta por trabajador y pedido. Se pausa el pedido actual antes de iniciar o reanudar otro. Cada pedido conserva sus horas, pausas, actividad y tarifa. El control de solapes compara exclusivamente tramos trabajados, sin pausas. Se mantienen los bloqueos por pedido con sesiones abiertas, el historial, D-24 y los permisos.
 - Se conserva la tarifa configurada de ₡600 por hora, editable en Configuración. Una modificación posterior solo afecta a nuevas sesiones.
+
+## RF-CON-06 — Limpieza de pruebas (D-28)
+
+La acción de reinicio comercial se separa del guardado habitual de Configuración. Muestra el alcance y los recuentos antes de confirmar, exige la contraseña del Administrador conectado y permite cancelar sin borrar. Si cambian los datos antes de confirmar se debe revisar de nuevo. Si quedan archivos pendientes, se pueden reintentar por separado sin limpiar nuevos registros. En las entradas de contraseña se permite mostrarla y ocultarla y se oculta por defecto.
+
+En Ingresos y Gastos se priorizan importe, concepto y fecha. Los datos opcionales se agrupan para reducir el desplazamiento en móvil. Se mantienen permisos, procedencia de los cobros, tipos de cambio, comprobantes y trazabilidad.

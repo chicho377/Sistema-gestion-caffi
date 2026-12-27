@@ -1354,3 +1354,9 @@ Tarifa empresarial continúa NULL, sin valor inventado. Reutilizar RLS/perfiles 
 - Según B4-14, el importe de entrega que el taller cobra al cliente se indica explícitamente como línea comercial en CRC. Solo esa línea participa del total y del adelanto. Si el cliente paga aparte o no se cobra entrega, el pedido no incorpora ese importe. El gasto y su vínculo siguen separados.
 - Se sustituye el límite de una sola sesión abierta por trabajador de B4-08. Un trabajador puede mantener varios pedidos en pausa y como máximo un reloj contando. Solo una sesión abierta por trabajador y pedido. Se pausa el pedido actual antes de iniciar o reanudar otro. Cada pedido conserva sus horas, pausas, actividad y tarifa. El control de solapes compara exclusivamente tramos trabajados, sin pausas. Se mantienen los bloqueos por pedido con sesiones abiertas, el historial, D-24 y los permisos.
 - Se conserva la tarifa configurada de ₡600 por hora, editable en Configuración. Una modificación posterior solo afecta a nuevas sesiones.
+
+## D-28 — Reinicio comercial explícito
+
+A solicitud del titular, se permite repetir en Configuración la limpieza integral de datos de prueba. Es una excepción acotada a la conservación histórica. Solo un Administrador activo puede iniciarla desde SIGCA, con aviso irreversible, cancelación y contraseña actual verificada por Supabase Auth. No cambia las reglas de anulación, corrección o consulta de ningún módulo.
+
+Se eliminan clientes, catálogo comercial, pedidos, cobros, ingresos, gastos, archivos comerciales, inventario, tiempos y envíos, incluido su historial. Se reinician los consecutivos de pedido. Se conserva la instalación base con las ocho categorías iniciales de gastos, los usuarios y su acceso, configuración, logo, tipos de cambio y auditoría no comercial. El reinicio deja constancia administrativa sin copias de los datos eliminados.

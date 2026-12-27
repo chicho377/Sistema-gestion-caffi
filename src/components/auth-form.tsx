@@ -1,12 +1,16 @@
 "use client";
-import { useActionState } from "react";
-import { ArrowRight, LoaderCircle, Mail, LockKeyhole } from "lucide-react";
+import { useActionState, useSyncExternalStore } from "react";
+import { ArrowRight, LoaderCircle, Mail } from "lucide-react";
+import { PasswordField } from "./password-field";
 import {
   login,
   recover,
   updatePassword,
   acceptEmailLink,
 } from "@/features/auth/actions";
+
+const subscribeHydration = () => () => {};
+
 export function AuthForm({
   kind,
   tokenHash = "",
@@ -25,6 +29,8 @@ export function AuthForm({
     confirm: acceptEmailLink,
   }[kind];
   const [state, submit, pending] = useActionState(action, {});
+  // Native form posts before hydration have a null origin under no-referrer.
+  const ready = useSyncExternalStore(subscribeHydration, () => true, () => false);
   const label = {
     login: "Entrar a mi espacio",
     recover: "Enviar enlace",
@@ -50,34 +56,9 @@ export function AuthForm({
         </label>
       )}
       {(kind === "login" || kind === "password") && (
-        <label>
-          {kind === "password" ? "Nueva contraseña" : "Contraseña"}
-          <div className="input-wrap">
-            <LockKeyhole size={18} aria-hidden />
-            <input
-              name="password"
-              type="password"
-              autoComplete={
-                kind === "login" ? "current-password" : "new-password"
-              }
-              required
-              maxLength={4096}
-            />
-          </div>
-        </label>
+        <PasswordField kind={kind === "login" ? "login" : "new"} />
       )}
-      {kind === "password" && (
-        <label>
-          Confirmar contraseña
-          <input
-            name="confirmation"
-            type="password"
-            autoComplete="new-password"
-            required
-            maxLength={4096}
-          />
-        </label>
-      )}
+      {kind === "password" && <PasswordField kind="repeat" />}
       {kind === "confirm" && (
         <>
           <input type="hidden" name="token_hash" value={tokenHash} />
@@ -102,7 +83,7 @@ export function AuthForm({
       )}
       <button
         className="button primary"
-        disabled={pending || !configured || !!state.success}
+        disabled={!ready || pending || !configured || !!state.success}
       >
         {pending ? <LoaderCircle className="spinner" size={18} /> : null}
         {pending ? "Procesando…" : label}

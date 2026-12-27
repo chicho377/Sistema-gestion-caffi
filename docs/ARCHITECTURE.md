@@ -659,3 +659,9 @@ Corrección visual preproducción: importes de tablas de costeo en escritorio no
 - Se conserva la tarifa configurada de ₡600 por hora, editable en Configuración. Una modificación posterior solo afecta a nuevas sesiones.
 
 order_items.size_cm es un decimal positivo opcional. Se valida y guarda dentro de save_daily_order junto con la cotización y se expone como texto en quote_items_read. No se rellena para líneas anteriores ni para el cargo de entrega. La modificación es aditiva en orders (order_name, quoted_delivery_type y referencia a línea de entrega comercial). Los pedidos anteriores conservan NULL. Las lecturas comerciales usan quotes_read con RLS. El guardado de la cotización y los cambios comerciales conservan las operaciones transaccionales y las revisiones anteriores. En work_sessions dos índices únicos parciales limitan una sesión running por usuario y una abierta por usuario/pedido. Las comprobaciones de intervalos y la operación del reloj mantienen el bloqueo por trabajador. No se reescribe historia.
+
+## D-28 — Mantenimiento comercial
+
+La acción de servidor comprueba sesión y perfil vigente, vincula la vista previa al actor y al contenido por tiempo limitado y vuelve a autenticar la contraseña con un cliente temporal sin persistencia. La operación de base de datos es exclusiva del servidor y verifica el perfil con bloqueo. El cliente no indica la identidad, las tablas ni las rutas a eliminar. Se distingue una ejecución directa del propietario de la base de datos de una acción de usuario.
+
+Los cambios de datos se confirman juntos. Los archivos privados se retiran por la API de Storage después de la confirmación, desde una cola privada de rutas comerciales. Un fallo de Storage no reactiva la limpieza de datos.

@@ -1,0 +1,236 @@
+/* Visible labels and a separate, full-size touch target for every password. */
+.password-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.password-field input,
+.swal2-container .swal2-popup input.swal2-input:has(+ .password-eye-host) {
+  padding-right: 52px;
+}
+.password-field input::-ms-reveal,
+.swal2-popup input.swal2-input::-ms-reveal {
+  display: none;
+}
+.password-eye {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--color-primary-dark);
+  border-radius: var(--radius-sm);
+  transition: background-color 150ms;
+}
+.password-eye:is(:hover, :focus-visible, :active) {
+  background: var(--color-surface-pink);
+  outline-offset: -2px;
+}
+.password-eye-host {
+  position: relative;
+  height: 0;
+}
+.password-eye-host .password-eye {
+  top: -26px;
+}
+
+/* SweetAlert2 is also loaded on demand. Scope its theme to the shared layer. */
+body .swal2-container {
+  --swal2-backdrop: rgb(52 25 41 / 44%);
+  --swal2-container-padding: 12px;
+  --swal2-width: 460px;
+  --swal2-padding: clamp(18px, 5vw, 26px);
+  --swal2-border-radius: var(--radius-card);
+  --swal2-border: 1px solid var(--color-border);
+  --swal2-background: linear-gradient(var(--color-background), white 92px);
+  --swal2-color: var(--color-text);
+  --swal2-title-padding: 0;
+  --swal2-html-container-padding: 0;
+  --swal2-input-border: 1px solid var(--color-border);
+  --swal2-input-background: white;
+  --swal2-input-border-radius: 12px;
+  --swal2-input-box-shadow: none;
+  --swal2-input-hover-box-shadow: none;
+  --swal2-input-focus-border: 1px solid var(--color-primary);
+  --swal2-input-focus-box-shadow: 0 0 0 3px var(--color-soft);
+  --swal2-actions-margin: 20px 0 0;
+  --swal2-actions-width: 100%;
+  --swal2-confirm-button-background-color: var(--color-primary);
+  --swal2-show-animation: sigca-alert-in 190ms ease-out;
+  --swal2-hide-animation: sigca-alert-out 140ms ease-in forwards;
+  overscroll-behavior: contain;
+}
+.swal2-container .swal2-popup {
+  font-family: var(--font-ui);
+  box-shadow: 0 20px 64px rgb(52 25 41 / 18%);
+}
+.swal2-popup .swal2-title {
+  text-align: left;
+  line-height: 1.35;
+  color: var(--color-plum);
+  font-size: clamp(19px, 4vw, 22px);
+  overflow-wrap: anywhere;
+}
+.swal2-popup .swal2-html-container {
+  margin-top: 10px;
+  text-align: left;
+  line-height: 1.6;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.swal2-popup .swal2-icon:is(.swal2-warning, .swal2-question) {
+  position: absolute;
+  top: var(--swal2-padding);
+  left: var(--swal2-padding);
+  width: 36px;
+  height: 36px;
+  line-height: 1;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-warning) 38%, white);
+  color: var(--color-plum);
+}
+.swal2-popup .swal2-icon:is(.swal2-warning, .swal2-question) .swal2-icon-content {
+  font-size: 23px;
+  font-weight: 600;
+}
+.swal2-popup .swal2-icon.swal2-question {
+  background: var(--color-surface-pink);
+  color: var(--color-primary-dark);
+}
+.swal2-popup .swal2-icon:is(.swal2-warning, .swal2-question).swal2-icon-show,
+.swal2-popup .swal2-icon:is(.swal2-warning, .swal2-question).swal2-icon-show .swal2-icon-content {
+  animation: none;
+}
+.swal2-popup :is(.swal2-warning, .swal2-question) ~ .swal2-title {
+  min-height: 36px;
+  align-content: center;
+  padding-left: 48px;
+}
+.swal2-popup .swal2-input-label {
+  justify-content: start;
+  color: var(--color-plum);
+  margin: 16px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.swal2-popup :is(input.swal2-input, textarea.swal2-textarea) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: 400 16px/1.5 var(--font-ui);
+}
+.swal2-popup input.swal2-input {
+  height: 52px;
+}
+.swal2-popup textarea.swal2-textarea {
+  height: 6em;
+  resize: vertical;
+}
+.swal2-popup .swal2-validation-message {
+  margin-top: 12px;
+  padding: 10px;
+  background: #fff3f4;
+  color: #981c30;
+  border-radius: var(--radius-sm);
+  justify-content: start;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.swal2-popup .swal2-validation-message::before {
+  margin-left: 0;
+  background: var(--color-danger);
+}
+.swal2-popup .swal2-actions {
+  gap: 12px;
+}
+.swal2-popup .swal2-actions .swal2-styled {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font: 600 14px/1.45 var(--font-ui);
+  overflow-wrap: anywhere;
+  transition: background-color 150ms, transform 100ms;
+}
+.swal2-popup .swal2-actions .swal2-cancel {
+  background: white;
+  border: 1px solid var(--color-border);
+  color: var(--color-primary-dark);
+}
+.swal2-popup .swal2-actions .swal2-cancel:hover {
+  background: var(--color-surface-pink);
+}
+.swal2-popup .swal2-actions .swal2-styled:focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.swal2-popup .swal2-actions .swal2-styled:active:not(:disabled) {
+  transform: scale(.98);
+}
+.swal2-popup .swal2-loader {
+  border-color: var(--color-primary) transparent;
+}
+@media (max-width: 479px) {
+  .swal2-popup .swal2-actions .swal2-styled {
+    flex-basis: 100%;
+  }
+}
+@keyframes sigca-alert-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes sigca-alert-out {
+  to { opacity: 0; transform: translateY(6px); }
+}
+.cleanup-box {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  max-width: 65ch;
+  font-size: 14px;
+}
+.cleanup-box p:nth-child(2) {
+  display: flex;
+  gap: 8px;
+  color: var(--color-plum);
+}
+.cleanup-box svg { flex-shrink: 0; }
+.cleanup-summary {
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-pink);
+  padding: 8px 14px;
+  margin: 2px 0 12px;
+  max-height: min(25dvh, 185px);
+  overflow: auto;
+}
+.cleanup-summary:empty { display: none; }
+.cleanup-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 0;
+  color: var(--color-plum);
+}
+.cleanup-summary ~ strong {
+  display: block;
+  margin-top: 6px;
+  color: #a21e36;
+}
+/* Mantener la notificación centrada al girar el teléfono o cambiar de ancho. */
+body [data-sonner-toaster][data-x-position="center"] {
+  font-family: var(--font-ui);
+  transition: none;
+}
+body [data-sonner-toaster] [data-sonner-toast] {
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,60 @@
+import { test, expect } from "@playwright/test";
+
+test("Limpieza simulada · cancelación, contraseña, conflicto y reinicio", async ({ page, request }) => {
+  test.setTimeout(90000);
+  const host = "http://127.0.0.1:54329/test/";
+  await request.post(host + "reset");
+  const runs = async () => (await (await request.get(host+"cleanup")).json()).cleanupRuns;
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.goto("/login");
+  await page.getByLabel("Correo electrónico").fill("admin@example.test");
+  await page.getByLabel("Contraseña", {exact:true}).fill("Test-password-123!");
+  await page.getByRole("button",{name:"Entrar a mi espacio"}).click();
+  await expect(page).toHaveURL(/dashboard/);
+  await page.goto("/configuracion");
+  const open = async () => {
+    const button = page.getByRole("button",{name:"Revisar antes de borrar"});
+    if (!await button.isVisible()) await page.getByText("Limpieza de datos",{exact:true}).click();
+    await button.click();
+  };
+  const dialog=page.getByRole("dialog");
+  const confirm=dialog.getByRole("button",{name:"Borrar datos comerciales"});
+  const cancel=dialog.getByRole("button",{name:"Cancelar"});
+  const input=dialog.getByLabel("Tu contraseña actual");
+  await open();
+  await expect(dialog).toContainText("Pedidos y cotizaciones");
+  for (const width of [320,375,768,1024,1440,320]) {
+    await page.setViewportSize({width,height:700});
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth)).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await open();
+  await expect(input).toHaveAttribute("type","password");
+  await input.fill("incorrecta");
+  await dialog.getByRole("button",{name:"Mostrar contraseña"}).click();
+  await expect(input).toHaveAttribute("type","text");
+  await confirm.click();
+  await expect(dialog).toContainText("No se pudo confirmar");
+  await expect(input).toHaveValue("");
+  await expect(input).toHaveAttribute("type","password");
+  await expect(dialog.getByRole("button",{name:"Mostrar contraseña"})).toBeVisible();
+  await request.post(host+"cleanup");
+  await input.fill("Test-password-123!");
+  await confirm.click();
+  await expect(dialog).toContainText("Los datos cambiaron");
+  expect(await runs()).toBe(0);
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await open();
+  await input.fill("Test-password-123!");
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Limpieza completa/).first()).toBeVisible();
+  expect(await runs()).toBe(1);
+  await open();
+  await expect(page.getByText(/Todo está limpio/)).toBeVisible();
+  expect(await runs()).toBe(1);
+});

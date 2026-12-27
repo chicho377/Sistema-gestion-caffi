@@ -26,6 +26,20 @@ for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/login");
     await noOverflow(page);
+    const password = page.getByLabel("Contraseña", { exact: true });
+    const reveal = page.getByRole("button", { name: "Mostrar contraseña", exact: true });
+    await expect(password).toHaveAttribute("type", "password");
+    await password.fill("example");
+    await reveal.click();
+    await expect(password).toHaveAttribute("type", "text");
+    const mask = page.getByRole("button", { name: "Ocultar contraseña", exact: true });
+    const eyeBox = await mask.boundingBox();
+    expect(eyeBox!.height).toBeGreaterThanOrEqual(44);
+    expect(eyeBox!.width).toBeGreaterThanOrEqual(44);
+    await mask.press("Enter");
+    await expect(password).toHaveAttribute("type", "password");
+    await expect(password).toHaveValue("example");
+    await password.clear();
     expect(
       await page
         .getByLabel("Correo electrónico")
@@ -57,6 +71,12 @@ for (const width of widths) {
     await page
       .getByLabel("Confirmar contraseña")
       .fill("New-test-password-123!");
+    const repeat = page.getByLabel("Confirmar contraseña");
+    await page.getByRole("button", { name: "Mostrar confirmación de contraseña" }).click();
+    await expect(repeat).toHaveAttribute("type", "text");
+    await expect(page.getByLabel("Nueva contraseña", { exact: true })).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Ocultar confirmación de contraseña" }).click();
+    await expect(repeat).toHaveAttribute("type", "password");
     await page.getByRole("button", { name: "Guardar contraseña" }).click();
     await expect(page).toHaveURL(/notice=password-updated/);
     await login(page);
@@ -100,6 +120,14 @@ for (const width of widths) {
     await access.click();
     await expect(access).toHaveAttribute("aria-expanded","true");
     await noOverflow(page);
+    await page.getByRole("button", { name: "Guardar acceso" }).first().click();
+    const popup = page.locator(".swal2-popup");
+    await expect(popup).toContainText("¿Actualizar acceso?");
+    await expect(popup).toHaveCSS("border-radius", "20px");
+    expect(await popup.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: `test-results/alert-${width}.png` });
+    await popup.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(popup).toHaveCount(0);
     await access.click();
     await page.screenshot({path:"test-results/users-compact-"+width+".png"});
     await page.getByRole("button",{name:"Invitar persona"}).click();
@@ -174,6 +202,7 @@ test("Contraseñas distintas, confirmación de cambios y movimiento reducido", a
   await page.getByRole("button",{name:/^Acceso de /}).last().click();
   await page.getByRole("button", { name: "Guardar acceso" }).last().click();
   await expect(page.getByRole("dialog")).toContainText("¿Actualizar acceso?");
+  await expect(page.locator(".swal2-popup")).toHaveCSS("animation-name", "none");
   await page.getByRole("button", { name: "Volver", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./alerts.css";
 
 :root {
   --color-primary: #dd0675;
@@ -262,7 +263,7 @@ select:focus {
 .input-wrap {
   position: relative;
 }
-.input-wrap svg {
+.input-wrap > svg {
   position: absolute;
   left: 15px;
   top: 16px;
@@ -664,17 +665,6 @@ select:focus {
 }
 .skeleton.short {
   width: 60%;
-}
-.swal2-popup {
-  font-family: var(--font-ui) !important;
-  border-radius: 20px !important;
-  width: min(32em, calc(100vw - 32px)) !important;
-}
-.swal2-actions button {
-  min-height: 44px;
-}
-.swal2-title {
-  font-size: 23px !important;
 }
 @media (min-width: 480px) {
   .auth-content {
